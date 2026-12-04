@@ -393,6 +393,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(path: Path, port: int = PORT, log_path: Path | None = None, host: str = HOST) -> None:
     if not path.is_file():
         raise SystemExit(f"rules file not found: {path}")
+    ruleset.migrate_rules_file(path)
     Handler.rules_path = path
     Handler.shapes_path = HERE / "shapes.json"
     if log_path is not None:

@@ -5,6 +5,9 @@ settings. This module does not write bitcoin.conf.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 # Shown when whitelist_ark_zero_anchor is on. The node is not loosened.
 KNOTS_FOR_ARK_WHITELIST = (
     {
@@ -442,18 +445,89 @@ def _coerce(field: dict, value):
     raise ValueError(f"unknown field type for {field['key']}")
 
 
+# An older rules file used this name. The value moves. The check stays as it was.
+_OLD_NAMES = (("rejectunverifiedkeys", "sift_unverified_key"),)
+
+
+def _example_rules() -> dict:
+    path = Path(__file__).with_name("rules.json.example")
+    try:
+        loaded = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _number_default(field: dict, example: dict):
+    """A missing number takes the example. A missing switch does not."""
+    key = field["key"]
+    if key in {"dust_sat_per_kvb", "minfeerate_sat_vb"}:
+        value = example.get(key)
+        if value is None or value == "":
+            return None
+        return value
+    value = example.get(key)
+    kind = field["type"]
+    if kind == "int" and isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value
+    return 0
+
+
+def complete_rules(saved: dict) -> dict:
+    """Add keys an older file does not have. A new switch stays off.
+
+    Numbers take the example, because a zero count would mark ordinary
+    payments once that switch is on. Bools do not take the example. The
+    example turns some checks on for a first install only.
+    """
+    if not isinstance(saved, dict):
+        raise ValueError("rules must be a JSON object")
+    out = dict(saved)
+    for old, new in _OLD_NAMES:
+        if new not in out and isinstance(out.get(old), bool):
+            out[new] = out[old]
+        out.pop(old, None)
+    example = _example_rules()
+    for field in RULE_FIELDS:
+        key = field["key"]
+        if key in out:
+            continue
+        if field["type"] == "bool":
+            out[key] = False
+        else:
+            out[key] = _number_default(field, example)
+    return out
+
+
+def migrate_rules_file(path: Path) -> None:
+    """Rewrite the rules file when an update added keys. Leave a current file alone."""
+    saved = json.loads(path.read_text())
+    if not isinstance(saved, dict):
+        raise ValueError("rules must be a JSON object")
+    filled = complete_rules(saved)
+    if filled == saved:
+        return
+    text = json.dumps(filled, indent=2) + "\n"
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
 def normalize_rules(incoming: dict, previous: dict | None = None) -> dict:
-    """Check known fields and keep any unknown keys already in the file."""
+    """Check known fields and keep any unknown keys already in the file.
+
+    Keys the file does not have yet are filled here. A toggle on an older
+    file saves. It does not fail with a list of missing names.
+    """
     if not isinstance(incoming, dict):
         raise ValueError("rules must be a JSON object")
     known = {field["key"]: field for field in RULE_FIELDS}
-    out = dict(previous or {})
+    out = complete_rules(previous or {})
     for key, value in incoming.items():
         if key not in known:
             out[key] = value
             continue
         out[key] = _coerce(known[key], value)
-    missing = [field["key"] for field in RULE_FIELDS if field["key"] not in out]
-    if missing:
-        raise ValueError("missing " + ", ".join(missing))
     return out

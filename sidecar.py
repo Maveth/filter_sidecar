@@ -16,6 +16,7 @@ from pathlib import Path
 
 import board
 from hello import Directory, outbound_sidecar_addrs, port_offset, probe_is_due
+from settings import migrate_rules_file
 from datetime import datetime, timezone
 import builtins
 
@@ -556,6 +557,8 @@ def main() -> int:
         print("fee_delta_sats must be negative", flush=True)
         return 2
     dry_run = dry_run_enabled(cfg)
+    if rules_path.is_file():
+        migrate_rules_file(rules_path)
     poll = max(2, int(cfg.get("poll_seconds") or 5))
     node = Node(cfg)
     print(

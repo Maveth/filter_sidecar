@@ -74,6 +74,39 @@ class NoticeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             settings.normalize_rules(incoming, previous)
 
+    def test_old_file_gains_missing_keys_and_keeps_its_switches(self):
+        previous = {
+            "rejectunverifiedkeys": True,
+            "custom": 1,
+            "rejectdustspray": False,
+            "rejectfanout": False,
+        }
+        rules = settings.normalize_rules({"rejectdustspray": True}, previous)
+        self.assertTrue(rules["rejectdustspray"])
+        self.assertFalse(rules["rejectfanout"])
+        self.assertTrue(rules["sift_unverified_key"])
+        self.assertNotIn("rejectunverifiedkeys", rules)
+        self.assertFalse(rules["whitelist_powpeg"])
+        self.assertFalse(rules["whitelist_liquid_federation"])
+        self.assertEqual(rules["fakemultisig_keys"], 10)
+        self.assertEqual(rules["custom"], 1)
+        kept = {"sift_unverified_key": False, "rejectunverifiedkeys": True}
+        self.assertFalse(settings.normalize_rules({}, kept)["sift_unverified_key"])
+
+    def test_migrate_writes_an_old_file_once(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rules.json"
+            path.write_text('{"rejectunverifiedkeys": false, "rejectdustspray": false}\n')
+            settings.migrate_rules_file(path)
+            saved = json.loads(path.read_text())
+            self.assertFalse(saved["sift_unverified_key"])
+            self.assertFalse(saved["whitelist_powpeg"])
+            self.assertNotIn("rejectunverifiedkeys", saved)
+            self.assertEqual(saved["fakemultisig_keys"], 10)
+            stamp = path.read_text()
+            settings.migrate_rules_file(path)
+            self.assertEqual(path.read_text(), stamp)
+
 
 class ShapeCardTest(unittest.TestCase):
     def test_knots_defaults_stay_on_and_fees_only_rise(self):
@@ -143,7 +176,7 @@ class ShapeCardTest(unittest.TestCase):
         self.assertEqual(capped["fakemultisig_keys"], 10)
         fan = rows["fan-out"]
         self.assertEqual(fan["control"], "bool")
-        self.assertFalse(fan["active"])
+        self.assertTrue(fan["active"])
         self.assertTrue(fan["test"])
         self.assertEqual([slider["key"] for slider in fan["sliders"]], ["fanout_outputs_min", "fanout_inputs_max"])
         turned = board.change_shape(rules, "fan-out", {"active": True, "sliders": {"fanout_outputs_min": 30, "fanout_inputs_max": 1}}, node)
@@ -157,7 +190,7 @@ class ShapeCardTest(unittest.TestCase):
         self.assertFalse(preview["rejectparasites"])
         spray = rows["dust-spray"]
         self.assertEqual(spray["control"], "bool")
-        self.assertFalse(spray["active"])
+        self.assertTrue(spray["active"])
         self.assertTrue(spray["test"])
         self.assertEqual([slider["value"] for slider in spray["sliders"]], [10, 1000])
         self.assertFalse(rows["opreturn-stack"]["active"])
