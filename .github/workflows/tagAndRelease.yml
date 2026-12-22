@@ -37,12 +37,12 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.1_4
-          name: 'Sift StartOS #sift:0.1.1:4'
+          tag_name: sift_0.1.1_5
+          name: 'Sift StartOS #sift:0.1.1:5'
           body: |
             Sideload for StartOS 0.4. Depends on Bitcoin Knots `#knots:29.4.2:4` or newer.
 
-            The page reads the marker log, and the peer list stays in its own file. Cesspool links open the matching field-guide section. Ordinary P2PKH payments are not marked for bytespersigop.
+            Accept whitelist and Import shapes save when the name and published address are still blank. The page warns that other sidecars cannot dial this box until a published address is set.
 
             `sift.s9pk` is the universal package. It runs on Intel/AMD and on ARM.
 
