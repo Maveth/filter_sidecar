@@ -1311,6 +1311,44 @@ def clean_published(host, port) -> tuple[str, int]:
     return text, number
 
 
+def apply_local(current: dict, incoming: dict) -> dict:
+    """Merge a settings save. A blank name or address is allowed.
+
+    StartOS has no published name yet. Requiring one rejected the whole save,
+    so Accept whitelist and Import shapes never reached the file.
+    """
+    if not isinstance(current, dict):
+        current = {}
+    for key in ("search_port_plus_2", "accept_packages", "import_received"):
+        if isinstance(incoming.get(key), bool):
+            current[key] = incoming[key]
+    if "port_offset" in incoming:
+        from hello import port_offset
+        current["port_offset"] = port_offset(incoming.get("port_offset"))
+    if "whitelist_delta_sats" in incoming:
+        current["whitelist_delta_sats"] = clean_whitelist_delta(incoming.get("whitelist_delta_sats"))
+    if "name" in incoming:
+        text = str(incoming.get("name") or "").strip()
+        if text:
+            current["name"] = clean_name(text)
+        else:
+            current.pop("name", None)
+    if "publish_host" in incoming or "publish_port" in incoming:
+        host = str(incoming.get("publish_host") or "").strip()
+        port = incoming.get("publish_port")
+        port_blank = port is None or (isinstance(port, str) and not port.strip())
+        if not host and port_blank:
+            current.pop("publish_host", None)
+            current.pop("publish_port", None)
+        else:
+            host, number = clean_published(host, port)
+            current["publish_host"] = host
+            current["publish_port"] = number
+    if incoming.get("search_now") is True:
+        current["search_now"] = True
+    return current
+
+
 def clean_whitelist_delta(value) -> int:
     try:
         number = int(value)

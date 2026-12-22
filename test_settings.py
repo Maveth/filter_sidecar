@@ -44,6 +44,32 @@ class PublishedTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             board.clean_whitelist_delta(-1)
 
+    def test_blank_name_and_address_still_save_the_switches(self):
+        saved = board.apply_local({}, {
+            "accept_packages": True,
+            "import_received": True,
+            "search_port_plus_2": False,
+            "name": "",
+            "publish_host": "",
+            "publish_port": "",
+            "port_offset": 4,
+            "whitelist_delta_sats": 1000,
+        })
+        self.assertIs(saved["accept_packages"], True)
+        self.assertIs(saved["import_received"], True)
+        self.assertIs(saved["search_port_plus_2"], False)
+        self.assertNotIn("name", saved)
+        self.assertNotIn("publish_host", saved)
+        self.assertNotIn("publish_port", saved)
+
+    def test_a_typed_bad_address_still_rejects(self):
+        with self.assertRaises(ValueError):
+            board.apply_local({"accept_packages": False}, {
+                "accept_packages": True,
+                "publish_host": "0.0.0.0",
+                "publish_port": "8337",
+            })
+
 
 class NoticeTest(unittest.TestCase):
     def test_whitelist_off_has_no_knots_notice(self):
