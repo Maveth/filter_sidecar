@@ -6,6 +6,7 @@ It does not dial a peer or insert a transaction.
 from __future__ import annotations
 
 import json
+import re
 import os
 import subprocess
 import time
@@ -229,6 +230,38 @@ EXTRA_KEYS = {
     "many-sigs": ("bytespersigop", "maxtxlegacysigops"),
 }
 CESSPOOL = "https://cesspool.lol/guide/"
+# Heading ids on the field guide. A cesspool row without an entry stays on the index.
+CESSPOOL_SECTION = {
+    "WLS-3": "commitment",
+    "WLS-4": "runes-empty",
+    "WLS-5": "opreturn-empty",
+    "WLS-6": "ln-anchor-sweep",
+    "WLS-7": "p2a-sweep",
+    "WLS-8": "dust-sweep",
+    "WLS-9": "powpeg-flyover",
+    "SFS-2": "runes",
+    "SFS-3": "counterparty",
+    "SFS-4": "olga",
+    "SFS-5": "fake-multisig",
+    "SFS-6": "dead-branch",
+    "SFS-7": "bare-envelope",
+    "SFS-8": "bare-inscription",
+    "SFS-9": "witness-data",
+    "SFS-10": "swap-memo",
+    "SFS-11": "token-json",
+    "SFS-12": "omni",
+    "SFS-13": "babylon",
+    "SFS-14": "coredao",
+    "SFS-15": "stacks",
+    "SFS-16": "bip47",
+    "SFS-17": "olga-acme",
+    "SFS-18": "p2wsh-run",
+    "SFS-19": "taproot-offcurve",
+    "SFS-20": "fake-hash",
+    "SFS-21": "fake-output",
+    "SFS-22": "opreturn-text",
+    "SFS-23": "opreturn-data",
+}
 GBT = "https://bitcoin-blake.github.io/gbt-rules/schema/"
 
 
@@ -349,15 +382,19 @@ def load_sent(path: Path) -> list[dict]:
     return rows
 
 
+_MARK_STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+")
+
+
 def parse_marks(text: str) -> list[dict]:
     rows = []
     for line in text.splitlines():
+        body = _MARK_STAMP.sub("", line.strip())
         dry = False
-        if line.startswith("would mark "):
-            rest = line[len("would mark "):]
+        if body.startswith("would mark "):
+            rest = body[len("would mark "):]
             dry = True
-        elif line.startswith("marked "):
-            rest = line[len("marked "):]
+        elif body.startswith("marked "):
+            rest = body[len("marked "):]
         else:
             continue
         txid, _, tail = rest.partition(" ")
@@ -477,6 +514,9 @@ def sources_for(row: dict) -> list[dict]:
         short = label.split(" ")[0] if label else "source"
         if short.startswith("cesspool"):
             short = "cesspool"
+            section = CESSPOOL_SECTION.get(shape_id)
+            if section:
+                url = CESSPOOL + "#" + section
         elif short.startswith("gbt"):
             short = "gbt"
         elif short.startswith("knots") or short.startswith("Knots"):

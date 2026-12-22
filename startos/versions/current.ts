@@ -1,10 +1,10 @@
 import { VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '#sift:0.1.1:2',
+  version: '#sift:0.1.1:4',
   releaseNotes: {
     en_US:
-      'Same 0.1.1 package, next build. An update fills rule names the saved file does not have yet. Those switches stay off, and the switches already set stay as they are. Turning on dust spray saves. Still one package for Intel/AMD and ARM. Sift does not change Knots settings.',
+      'Cesspool links open the matching field-guide section. The page reads sidecar.log, and the peer list stays in sidecar.peers.json.',
   },
   migrations: {
     up: async () => {},

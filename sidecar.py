@@ -7,6 +7,7 @@ One node, one policy. dry_run is off unless the config sets it true.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
@@ -35,6 +36,49 @@ DEFAULT_DELTA = -1_000_000_000_000_000
 # 240 sat dust-anchor penalty and leaves the pair above 1 sat/vB.
 WHITELIST_DELTA = 1000
 HERE = Path(__file__).resolve().parent
+
+
+def peer_paths(cfg: dict, cfg_path: Path) -> tuple[Path, Path, Path, Path]:
+    """Peer list, status, inbox, and manual files.
+
+    The page reads sidecar.peers.json and sidecar.status.json beside the log.
+    A config that says peers.json must not reuse that one file for status.
+    """
+    raw = str(cfg.get("peers_file") or "").strip()
+    peers = Path(raw) if raw else cfg_path.parent / "sidecar.peers.json"
+    if not peers.is_absolute():
+        peers = cfg_path.parent / peers
+    if not peers.name.endswith(".peers.json"):
+        peers = peers.with_name("sidecar.peers.json")
+    status = peers.with_name(peers.name.replace(".peers.json", ".status.json"))
+    inbox = peers.with_name(peers.name.replace(".peers.json", ".inbox.json"))
+    manual = peers.with_name(peers.name.replace(".peers.json", ".manual.json"))
+    return peers, status, inbox, manual
+
+
+def _mirror_startos_log() -> None:
+    """StartOS reads /data/sidecar.log. The service log is a different stream."""
+    state = os.environ.get("SIFT_DIR", "").strip()
+    if not state:
+        return
+    path = Path(state) / "sidecar.log"
+    stream = sys.stdout
+
+    class _Tee:
+        def write(self, data):
+            stream.write(data)
+            stream.flush()
+            try:
+                with path.open("a", encoding="utf-8") as handle:
+                    handle.write(data)
+            except OSError:
+                pass
+            return len(data) if isinstance(data, str) else 0
+
+        def flush(self):
+            stream.flush()
+
+    sys.stdout = _Tee()
 
 
 def load_json(path: Path) -> dict:
@@ -547,6 +591,7 @@ def dry_run_enabled(cfg: dict) -> bool:
 
 
 def main() -> int:
+    _mirror_startos_log()
     cfg_path = Path(sys.argv[1] if len(sys.argv) > 1 else HERE / "config.json")
     cfg = load_json(cfg_path)
     rules_path = Path(cfg.get("rules_file") or "rules.json")
@@ -577,7 +622,7 @@ def main() -> int:
     flags: dict = {}
     once = cfg.get("once") is True
     listen = str(cfg.get("listen") or "")
-    status_path = cfg_path.parent / "sidecar.status.json"
+    peers_path, status_path, inbox_path, manual_path = peer_paths(cfg, cfg_path)
     directory = None
     if listen and not once:
         catalog = 1
@@ -595,24 +640,19 @@ def main() -> int:
                     catalog_shapes += board.load_private_shapes(cfg_path.parent)
             except (json.JSONDecodeError, TypeError, ValueError):
                 catalog = 1
-        peers_path = Path(cfg.get("peers_file") or "peers.json")
-        if not peers_path.is_absolute():
-            peers_path = cfg_path.parent / peers_path
-        status_path = peers_path.parent / peers_path.name.replace(".peers.json", ".status.json")
         carries = cfg.get("carries") if isinstance(cfg.get("carries"), list) else None
         directory = Directory(
             str(cfg.get("name") or "sidecar"), listen, catalog, peers_path, carries,
             announce=str(cfg.get("announce") or ""), commit=str(cfg.get("commit") or ""),
         )
         directory.catalog_shapes = catalog_shapes
-        inbox_name = peers_path.name.replace(".peers.json", ".inbox.json")
-        inbox_path = Path(cfg.get("inbox_file") or peers_path.parent / inbox_name)
-        if not inbox_path.is_absolute():
-            inbox_path = cfg_path.parent / inbox_path
+        if cfg.get("inbox_file"):
+            inbox_path = Path(str(cfg.get("inbox_file")))
+            if not inbox_path.is_absolute():
+                inbox_path = cfg_path.parent / inbox_path
         directory.inbox_path = inbox_path
         directory.start()
         configured = [str(item) for item in cfg.get("peers") or []]
-        manual_path = peers_path.with_name(peers_path.name.replace(".peers.json", ".manual.json"))
         local_path = cfg_path.parent / "sift-local.json"
 
         def read_local() -> dict:
@@ -753,9 +793,9 @@ def main() -> int:
                     directory.add_package("WLS-2", hexes[0], hexes[1], hexes[2:], local=True)
                 submit_pending(node, directory)
             peers_sent = 0
-            if status_path.with_name(status_path.name.replace(".status.json", ".peers.json")).is_file():
+            if peers_path.is_file():
                 try:
-                    peer_rows = json.loads(status_path.with_name(status_path.name.replace(".status.json", ".peers.json")).read_text())
+                    peer_rows = json.loads(peers_path.read_text())
                     peers_sent = sum(1 for row in peer_rows.get("peers") or [] if row.get("accept"))
                 except (json.JSONDecodeError, OSError):
                     peers_sent = 0

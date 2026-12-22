@@ -142,6 +142,10 @@ class ShapeCardTest(unittest.TestCase):
         self.assertEqual(rows["cat21"]["conf"][0]["line"], "rejectparasites=1")
         self.assertTrue(rows["cat21"]["source_url"].startswith("https://"))
         self.assertEqual(rows["fake-multisig"]["control"], "bool")
+        cess = [item for item in rows["fake-multisig"]["sources"] if item["label"] == "cesspool"]
+        self.assertEqual(cess[0]["url"], "https://cesspool.lol/guide/#fake-multisig")
+        runes = [item for item in rows["runestone"]["sources"] if item["label"] == "cesspool"]
+        self.assertEqual(runes[0]["url"], "https://cesspool.lol/guide/#runes")
         self.assertEqual(rows["dust-output"]["floor_sat_vb"], 3)
         self.assertTrue(rows["min-fee"]["below_default"])
         self.assertFalse(rows["min-fee"]["catalog"])
@@ -247,6 +251,28 @@ class ShapeCardTest(unittest.TestCase):
         self.assertIsNone(board._silence({}, "not-a-reason"))
 
 
+class PeerPathTest(unittest.TestCase):
+    def test_plain_peers_json_does_not_reuse_one_file(self):
+        import sidecar
+        peers, status, inbox, manual = sidecar.peer_paths(
+            {"peers_file": "peers.json"}, Path("/data/config.json"),
+        )
+        self.assertEqual(peers.name, "sidecar.peers.json")
+        self.assertEqual(status.name, "sidecar.status.json")
+        self.assertEqual(inbox.name, "sidecar.inbox.json")
+        self.assertEqual(manual.name, "sidecar.manual.json")
+        self.assertEqual(len({peers, status, inbox, manual}), 4)
+
+    def test_sidecar_peers_name_stays(self):
+        import sidecar
+        peers, status, _, manual = sidecar.peer_paths(
+            {"peers_file": "sidecar.peers.json"}, Path("/data/config.json"),
+        )
+        self.assertEqual(peers.name, "sidecar.peers.json")
+        self.assertEqual(status.name, "sidecar.status.json")
+        self.assertEqual(manual.name, "sidecar.manual.json")
+
+
 class DryRunDefaultTest(unittest.TestCase):
     def test_missing_dry_run_starts_live(self):
         import sidecar
@@ -261,17 +287,18 @@ class MarkLogTest(unittest.TestCase):
             "marked " + "ab" * 32 + " datacarrier delta=-1",
             "marked " + "cd" * 32 + " child of runestone delta=-1",
             "would mark " + "ef" * 32 + " dust delta=-1",
+            "2026-12-22 02:14:55 marked " + "12" * 32 + " bytespersigop delta=-1",
             "skip not-a-mark",
         ])
         rows = board.parse_marks(text)
-        self.assertEqual([row["reason"] for row in rows], ["datacarrier", "child of runestone", "dust"])
+        self.assertEqual([row["reason"] for row in rows], ["datacarrier", "child of runestone", "dust", "bytespersigop"])
         self.assertTrue(rows[2]["dry_run"])
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "sidecar.log"
             path.write_text(text)
             stopped = board.stopped_from_log(path)
-        self.assertEqual(stopped["total"], 2)
-        self.assertEqual({row["reason"]: row["count"] for row in stopped["by_reason"]}, {"datacarrier": 1, "child of runestone": 1})
+        self.assertEqual(stopped["total"], 3)
+        self.assertEqual({row["reason"]: row["count"] for row in stopped["by_reason"]}, {"datacarrier": 1, "child of runestone": 1, "bytespersigop": 1})
 
 
 class PageTest(unittest.TestCase):
