@@ -1,0 +1,39 @@
+manifestVersion: 1.1
+id: sift
+category: bitcoin
+name: Sift
+version: "0.1.1"
+tagline: Mark mempool spam out of the block Knots builds
+description: >-
+  Sift watches the mempool of the Bitcoin app you connect and marks spam so
+  Knots leaves it out of the block. It does not change Knots settings and it
+  does not restart Knots.
+
+
+  Install Bitcoin Knots first. On the install step, choose Bitcoin Knots as
+  the Bitcoin connection. The rules page is the same page used outside Umbrel.
+  Switches start from the packaged example and stay off until you turn them on.
+  Saving writes this app's rules file only.
+
+
+  Other Sift nodes reach this one on port 8337. In the app's environment set
+  SIFT_ANNOUNCE to this Umbrel's address and that port, for example
+  192.168.1.20:8337. An address of 0.0.0.0 is not one they can dial.
+developer: Maveth
+website: https://github.com/Maveth/filter_sidecar
+dependencies:
+  - bitcoin
+repo: https://github.com/Maveth/filter_sidecar
+support: https://github.com/Maveth/filter_sidecar/issues
+port: 8093
+icon: https://raw.githubusercontent.com/Maveth/filter_sidecar/main/icon.svg
+gallery:
+  - https://raw.githubusercontent.com/Maveth/filter_sidecar/main/icon.svg
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+releaseNotes: >-
+  Same Sift 0.1.1 program, packaged so Umbrel can build it. Connect it to
+  Bitcoin Knots. The hello port is 8337.
+submitter: Maveth
+submission: https://github.com/Maveth/filter_sidecar

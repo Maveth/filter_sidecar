@@ -1,0 +1,46 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: sift_page_1
+      APP_PORT: "8093"
+
+  page:
+    build: .
+    image: sift:umbrel
+    user: "1000:1000"
+    restart: on-failure
+    stop_grace_period: 20s
+    command: ["/opt/sift/start-umbrel.sh", "page"]
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+    environment:
+      APP_BITCOIN_NODE_IP: ${APP_BITCOIN_NODE_IP}
+      APP_BITCOIN_RPC_PORT: ${APP_BITCOIN_RPC_PORT}
+      APP_BITCOIN_RPC_USER: ${APP_BITCOIN_RPC_USER}
+      APP_BITCOIN_RPC_PASS: ${APP_BITCOIN_RPC_PASS}
+      SIFT_ANNOUNCE: ${SIFT_ANNOUNCE:-}
+      SIFT_DRY_RUN: ${SIFT_DRY_RUN:-}
+      SIFT_NAME: ${SIFT_NAME:-}
+      SIFT_PAGE_PORT: "8093"
+
+  marker:
+    build: .
+    image: sift:umbrel
+    user: "1000:1000"
+    restart: on-failure
+    stop_grace_period: 20s
+    command: ["/opt/sift/start-umbrel.sh", "sidecar"]
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+    ports:
+      - "8337:8337"
+    environment:
+      APP_BITCOIN_NODE_IP: ${APP_BITCOIN_NODE_IP}
+      APP_BITCOIN_RPC_PORT: ${APP_BITCOIN_RPC_PORT}
+      APP_BITCOIN_RPC_USER: ${APP_BITCOIN_RPC_USER}
+      APP_BITCOIN_RPC_PASS: ${APP_BITCOIN_RPC_PASS}
+      SIFT_ANNOUNCE: ${SIFT_ANNOUNCE:-}
+      SIFT_DRY_RUN: ${SIFT_DRY_RUN:-}
+      SIFT_NAME: ${SIFT_NAME:-}
