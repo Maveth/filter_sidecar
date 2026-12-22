@@ -127,6 +127,7 @@
       <label>Port added <input name="port_offset" type="number" min="1" max="100" value="4"> The base is the peer port plus this. 4 dials 8337 when the peer is on 8333.</label>
       <label><input type="checkbox" name="accept_packages"> Accept signed whitelist packages from peers</label>
       <label><input type="checkbox" name="import_received"> Import shapes a peer sends. They stay off until you turn the row on.</label>
+      <p id="reach-warn" class="err"></p>
       <p><button type="submit">Save</button></p>
     </form>
     <div class="stack">
@@ -231,6 +232,7 @@ document.getElementById("gear").addEventListener("click", async () => {
   form.publish_host.value = local.publish_host || "";
   form.publish_port.value = local.publish_port || "";
   form.whitelist_delta_sats.value = Number.isFinite(Number(local.whitelist_delta_sats)) ? local.whitelist_delta_sats : 1000;
+  showReach(local);
   await refreshTail();
   document.getElementById("node-conf").hidden = true;
   document.getElementById("conf").hidden = true;
@@ -265,9 +267,41 @@ document.getElementById("local").addEventListener("submit", async (event) => {
   form.name.value = saved.name || "";
   form.publish_host.value = saved.publish_host || "";
   form.publish_port.value = saved.publish_port || "";
-  form.whitelist_delta_sats.value = Number.isFinite(Number(saved.whitelist_delta_sats)) ? saved.whitelist_delta_sats : 1000;
-  document.getElementById("set-status").textContent = "Saved.";
+  showReach(saved);
+  document.getElementById("set-status").textContent = saved.reach_note ? "Saved. Other sidecars still cannot find this box." : "Saved.";
 });
+
+function showReach(local) {
+  const warn = document.getElementById("reach-warn");
+  if (warn) warn.textContent = (local && local.reach_note) || "";
+}
+
+document.getElementById("local").addEventListener("input", () => {
+  const form = document.getElementById("local");
+  showReach({
+    accept_packages: form.accept_packages.checked,
+    import_received: form.import_received.checked,
+    name: form.name.value,
+    publish_host: form.publish_host.value,
+    publish_port: form.publish_port.value,
+    reach_note: reachNoteFromForm(form),
+  });
+});
+
+function reachNoteFromForm(form) {
+  if (!form.accept_packages.checked && !form.import_received.checked) return "";
+  const name = form.name.value.trim();
+  const host = form.publish_host.value.trim().toLowerCase();
+  const port = String(form.publish_port.value || "").trim();
+  const local = host === "127.0.0.1" || host === "::1" || host.startsWith("127.");
+  const dialable = host && port && host !== "0.0.0.0" && host !== "::" && !local;
+  const parts = [];
+  if (!name) parts.push("Set a name so other sidecars can see who this is.");
+  if (!dialable) parts.push("Set a published address they can dial. Without one they cannot find this box, so those switches have nobody to exchange with unless a peer already connects in.");
+  return parts.join(" ");
+}
+
+
 
 async function refreshTail() {
   const tail = await fetch("/api/tail").then((response) => response.json());
@@ -743,6 +777,7 @@ function show(board) {
   const peerTable = `${mine}
     <form id="add-peer"><input name="address" placeholder="host:port" aria-label="Peer address"> <button type="submit">Add peer</button> <button type="button" id="search-peers">Search port + ${Number(local.port_offset) || 4}</button></form>
     <p class="note">Add peer is another sidecar. Your own name and published address are in Settings.</p>
+    ${local.reach_note ? `<p class="err">${esc(local.reach_note)}</p>` : ""}
     <p class="note">${local.search_port_plus_2 === false ? "Peer-port search is off." : `Search dials this node's outbound Bitcoin peers at their port plus ${Number(local.port_offset) || 4}.`} Announced addresses are shared. A new one is passed on when it connects. An address of 0.0.0.0 is not passed on and cannot be dialed. ${local.accept_packages ? "Signed packages from peers are kept." : "Signed packages are not accepted. Shape lists still are."} ${local.import_received ? "Import is on. A received shape stays off until you turn its row on." : "Import is off. A downloaded shape stays in the inbox."}</p>
     ${(board.peers || []).length || added.length ? `<table><tr><th>Address</th><th>Name</th><th>Direction</th><th>Protocol</th><th>Catalog</th><th>Commit</th><th>Carries</th><th>Handshake</th><th></th></tr>${peerRows}${waiting}</table>` : `<p>${esc(board.peers_note)}</p>`}`;
   document.getElementById("peers").innerHTML = peerTable;

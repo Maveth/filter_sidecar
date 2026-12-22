@@ -62,6 +62,26 @@ class PublishedTest(unittest.TestCase):
         self.assertNotIn("publish_host", saved)
         self.assertNotIn("publish_port", saved)
 
+    def test_peer_switches_warn_when_the_box_cannot_be_found(self):
+        blank = {
+            "accept_packages": True,
+            "import_received": True,
+            "name": "",
+            "publish_host": "",
+            "publish_port": "",
+        }
+        note = board.reach_note(blank)
+        self.assertIn("name", note)
+        self.assertIn("published address", note)
+        self.assertEqual(board.reach_note({**blank, "accept_packages": False, "import_received": False}), "")
+        ready = board.reach_note({
+            "accept_packages": True,
+            "name": "sift",
+            "publish_host": "203.0.113.9",
+            "publish_port": 8337,
+        })
+        self.assertEqual(ready, "")
+
     def test_a_typed_bad_address_still_rejects(self):
         with self.assertRaises(ValueError):
             board.apply_local({"accept_packages": False}, {

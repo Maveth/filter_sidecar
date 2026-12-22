@@ -1359,6 +1359,26 @@ def clean_whitelist_delta(value) -> int:
     return number
 
 
+def reach_note(local: dict) -> str:
+    """Warn when Accept whitelist or Import shapes is on and peers cannot find this box."""
+    if not isinstance(local, dict):
+        return ""
+    if local.get("accept_packages") is not True and local.get("import_received") is not True:
+        return ""
+    name = str(local.get("name") or "").strip()
+    host = str(local.get("publish_host") or "").strip()
+    port = local.get("publish_port")
+    port_text = "" if port in (None, "") else str(port).strip()
+    from hello import shareable_address
+    address = f"{host}:{port_text}" if host and port_text else ""
+    parts = []
+    if not name:
+        parts.append("Set a name so other sidecars can see who this is.")
+    if not shareable_address(address):
+        parts.append("Set a published address they can dial. Without one they cannot find this box, so those switches have nobody to exchange with unless a peer already connects in.")
+    return " ".join(parts)
+
+
 def read_local() -> dict:
     defaults = {
         "search_port_plus_2": True,
@@ -1395,6 +1415,7 @@ def read_local() -> dict:
         else:
             defaults["publish_host"] = host
             defaults["publish_port"] = number
+    defaults["reach_note"] = reach_note(defaults)
     return defaults
 
 
