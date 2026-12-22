@@ -663,6 +663,7 @@ class RulesTest(unittest.TestCase):
     def test_witness_multisig_sigops_are_counted_without_the_node(self):
         # 1-of-11 P2WSH: ten 5-byte pushes, then the real key. Knots accepts it.
         # getmempoolentry has no sigop field, so the count has to come from the witness.
+        # Eleven witness sigops at 20 bytes each need vsize * 4 below 220.
         script = b"\x51"
         for n in range(10):
             script += b"\x05" + bytes([n + 1]) * 5
@@ -671,9 +672,38 @@ class RulesTest(unittest.TestCase):
         raw = _witness_script_tx(script, pay, satisfaction=[b"", b"\x30" + b"\x11" * 70])
         self.assertEqual(spamcore._accurate_sigops(script), 11)
         flags = {"bytespersigop": 20}
-        self.assertEqual(tx_reject_reason(raw, flags, weight=400), "bytespersigop")
-        self.assertIsNone(tx_reject_reason(raw, flags, weight=4000))
-        self.assertIsNone(tx_reject_reason(raw, {"bytespersigop": 0}, weight=400))
+        self.assertEqual(tx_reject_reason(raw, flags, weight=200), "bytespersigop")
+        self.assertIsNone(tx_reject_reason(raw, flags, weight=220))
+        self.assertIsNone(tx_reject_reason(raw, flags, weight=400))
+        self.assertIsNone(tx_reject_reason(raw, {"bytespersigop": 0}, weight=200))
+
+    def test_p2pkh_pubkey_is_not_counted_as_a_redeem_script(self):
+        # The reported payments are ordinary P2PKH. A 0xAE byte inside the
+        # pubkey is not OP_CHECKMULTISIG, and there is no P2SH prevout.
+        pubkey = b"\x02" + b"\xae" + b"\x11" * 31
+        sig = b"\x30" + b"\x11" * 70
+        script_sig = bytes([len(sig)]) + sig + bytes([len(pubkey)]) + pubkey
+        out = b"\x76\xa9\x14" + b"\x22" * 20 + b"\x88\xac"
+        raw = b"\x01\x00\x00\x00" + bytes([1])
+        raw += b"\x11" * 32 + b"\x00\x00\x00\x00" + _item(script_sig) + b"\xff\xff\xff\xff"
+        raw += bytes([1]) + (1000).to_bytes(8, "little") + bytes([len(out)]) + out + b"\x00\x00\x00\x00"
+        flags = {"bytespersigop": 20}
+        self.assertIsNone(tx_reject_reason(raw, flags, weight=888))
+        self.assertIsNone(tx_reject_reason(raw, flags, weight=888, prevouts=[out]))
+
+    def test_nested_sigops_count_only_for_the_matching_p2sh(self):
+        redeem = b"\xae"
+        script_sig = bytes([len(redeem)]) + redeem
+        out = b"\x00\x14" + b"\x22" * 20
+        raw = b"\x01\x00\x00\x00" + bytes([1])
+        raw += b"\x11" * 32 + b"\x00\x00\x00\x00" + _item(script_sig) + b"\xff\xff\xff\xff"
+        raw += bytes([1]) + (1000).to_bytes(8, "little") + bytes([len(out)]) + out + b"\x00\x00\x00\x00"
+        flags = {"bytespersigop": 20}
+        prev = spamcore._p2sh(redeem)
+        self.assertEqual(tx_reject_reason(raw, flags, weight=200, prevouts=[prev]), "bytespersigop")
+        self.assertIsNone(tx_reject_reason(raw, flags, weight=200))
+        self.assertIsNone(tx_reject_reason(raw, flags, weight=200, prevouts=[out]))
+        self.assertIsNone(tx_reject_reason(raw, flags, weight=8000, prevouts=[prev]))
 
     def test_known_script_whitelists(self):
         from spamcore import _known_script, _p2sh

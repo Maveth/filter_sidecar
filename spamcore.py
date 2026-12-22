@@ -1546,18 +1546,26 @@ def tx_reject_reason(
         if not isinstance(sigops, int):
             # Knots 29.5.1 does not put sigops on getmempoolentry. The witness
             # script is already in the transaction, so count it here.
+            # A P2PKH scriptSig is push-only. Its last push is the pubkey, not a
+            # redeem script. Nested sigops count only when that input spends the
+            # P2SH of the pushed script. Witness sigops are already cost units.
             legacy = sum(_legacy_sigops(script) for script in input_scripts)
             legacy += sum(_legacy_sigops(script) for _value, script in outputs)
             nested = 0
-            for script in input_scripts:
+            for index, script in enumerate(input_scripts):
                 redeem = _redeem_script(script)
-                if redeem and not _witness_program(redeem):
-                    nested += _accurate_sigops(redeem)
+                if not redeem or _witness_program(redeem):
+                    continue
+                prev = prevouts[index] if prevouts and index < len(prevouts) else None
+                if not isinstance(prev, (bytes, bytearray)) or bytes(prev) != _p2sh(redeem):
+                    continue
+                nested += _accurate_sigops(redeem)
             sigops = legacy * 4 + nested * 4 + witness_sigops
         per_sigop = flags.get("bytespersigop")
         if isinstance(per_sigop, int) and per_sigop > 0 and isinstance(sigops, int) and sigops > 0:
             vsize = max(1, int(weight) // 4) if isinstance(weight, int) and weight > 0 else len(raw)
-            if vsize < sigops * per_sigop:
+            # Knots rejects when sigop cost is above vsize * 4 / bytespersigop.
+            if vsize * 4 < sigops * per_sigop:
                 return "bytespersigop"
         cost = flags.get("datacarriercost")
         rate = flags.get("minfeerate_sat_vb")
