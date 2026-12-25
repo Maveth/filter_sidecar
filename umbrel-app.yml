@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: sift
 category: bitcoin
 name: Sift
-version: "0.1.3"
+version: "0.1.4"
 tagline: Mark mempool spam out of the block Knots builds
 description: >-
   Sift watches the mempool of the Bitcoin app you connect and marks spam so
@@ -33,7 +33,7 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 releaseNotes: >-
-  Choose Plumb from Leo's Misc store as the Bitcoin provider. Sift uses
-  the RPC address, port and credentials exported by the selected app.
+  Private imports appear on the dashboard. Downloaded and private shapes persist across upgrades.
+  The marker now records each event once so the dashboard count is accurate.
 submitter: Maveth
 submission: https://github.com/Maveth/filter_sidecar

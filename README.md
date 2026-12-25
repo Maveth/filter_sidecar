@@ -20,7 +20,7 @@ A fresh copy of this repo already contains the catalog, so the first start does 
 
 ## Download
 
-The gear on the page has Download shapes. It fetches ids that are missing from `https://raw.githubusercontent.com/Maveth/filter_sidecar/main/shapes` and appends them. It does not replace `rules.json`. A new shape stays off until it is turned on, and it still does nothing unless this copy has that checker.
+The gear on the page has Download shapes. It fetches ids that are missing from `https://raw.githubusercontent.com/Maveth/filter_sidecar/main/shapes`. Public additions are stored in `shapes.downloaded.json` and private imports in `shapes.local.json` on the Sift data volume. The page reads them immediately. Restart Sift to load them into the marker. Private definitions are excluded from peer offers. It does not replace `rules.json`. A new shape stays off until it is turned on, and it still does nothing unless this copy has that checker.
 
 ## Run
 

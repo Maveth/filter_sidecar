@@ -5,6 +5,7 @@ It does not dial a peer or insert a transaction.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import json
 import re
 import os
@@ -12,6 +13,7 @@ import subprocess
 import time
 from pathlib import Path
 
+import shape_catalog
 import spamcore
 
 # Catalog id -> rules.json key that turns that check on.
@@ -272,51 +274,25 @@ def rule_is_on(rules: dict, key: str) -> bool:
     return rules.get(key) is True
 
 
+@lru_cache(maxsize=4)
+def _slug_table(path: Path, additions: Path, stamps: tuple[int, int]) -> dict:
+    table = {}
+    for shape in shape_catalog.load(path, include_private=False)["shapes"]:
+        slug = shape.get("slug") or shape["id"]
+        table[shape["id"]] = table[slug] = slug
+    return table
+
+
 def slug_of(shape_id: str) -> str:
     """SFS-1 and the old name both resolve to the name the rules use."""
-    if not hasattr(slug_of, "table"):
-        table = {}
-        path = Path(__file__).resolve().parent / "shapes.json"
-        try:
-            data = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError):
-            data = {}
-        for shape in data.get("shapes") or []:
-            if not isinstance(shape, dict):
-                continue
-            slug = shape.get("slug") or shape.get("id") or ""
-            table[shape.get("id") or slug] = slug
-            table[slug] = slug
-        slug_of.table = table
-    return slug_of.table.get(shape_id, shape_id)
+    path = Path(__file__).resolve().parent / "shapes.json"
+    additions = shape_catalog.downloads_path(path, shape_catalog.state_dir(path))
+    stamps = tuple(p.stat().st_mtime_ns if p.is_file() else 0 for p in (path, additions))
+    return _slug_table(path, additions, stamps).get(shape_id, shape_id)
 
 
 def load_shapes(path: Path) -> list[dict]:
-    if not path.is_file():
-        return []
-    data = json.loads(path.read_text())
-    shapes = data.get("shapes") if isinstance(data, dict) else None
-    rows = shapes if isinstance(shapes, list) else []
-    return rows + load_private_shapes(path.parent)
-
-
-def load_private_shapes(base: Path) -> list[dict]:
-    path = base / "shapes.local.json"
-    if not path.is_file():
-        return []
-    try:
-        data = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return []
-    shapes = data.get("shapes") if isinstance(data, dict) else None
-    rows = []
-    for shape in shapes or []:
-        if not isinstance(shape, dict):
-            continue
-        row = dict(shape)
-        row["transfer"] = False
-        rows.append(row)
-    return rows
+    return shape_catalog.load(path)["shapes"]
 
 
 def load_package_counts(log_path: Path) -> tuple[int, int]:

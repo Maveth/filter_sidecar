@@ -3,7 +3,7 @@ name: Tag and Release
 on:
   push:
     branches: ['main', 'master']
-    paths-ignore: ['*.md']
+    paths-ignore: ['*.md', 'start-umbrel.sh', 'umbrel-app.yml', 'docker-compose.yml']
   workflow_dispatch:
 
 concurrency:
@@ -37,13 +37,14 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.3_0
-          name: 'Sift StartOS #sift:0.1.3:0'
+          tag_name: sift_0.1.3_1
+          name: 'Sift StartOS #sift:0.1.3:1'
           body: |
-            Cookie-authenticated Sift connections refresh their login when the node rotates its RPC cookie.
-            Connect to standalone Plumb or Knots RPC from StartOS, or choose Plumb as the Bitcoin provider on Umbrel.
+            Public downloads and private imports share persistent storage between the dashboard and marker.
+            Private shapes appear on the dashboard and stay off peer offers.
             The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
+          overwrite_files: false
           make_latest: true
           fail_on_unmatched_files: true
         env:

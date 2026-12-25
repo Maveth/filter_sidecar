@@ -19,3 +19,5 @@ shapes.local.json
 config.filter.json
 rules.filter.json
 node-paths.json
+shapes*.downloaded.json
+shape-proposals/

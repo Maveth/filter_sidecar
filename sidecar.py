@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import shape_catalog
 import board
 from hello import Directory, outbound_sidecar_addrs, port_offset, probe_is_due
 from settings import migrate_rules_file
@@ -665,21 +666,12 @@ def main() -> int:
     peers_path, status_path, inbox_path, manual_path = peer_paths(cfg, cfg_path)
     directory = None
     if listen and not once:
-        catalog = 1
-        catalog_shapes: list = []
         shapes = Path(cfg.get("shapes_file") or "shapes.json")
         if not shapes.is_absolute():
             shapes = cfg_path.parent / shapes
-        if shapes.is_file():
-            try:
-                loaded = json.loads(shapes.read_text())
-                catalog = int(loaded.get("version") or 1)
-                catalog_shapes = loaded.get("shapes") if isinstance(loaded.get("shapes"), list) else []
-                catalog_shapes = list(catalog_shapes) + board.load_private_shapes(shapes.parent)
-                if cfg_path.parent != shapes.parent:
-                    catalog_shapes += board.load_private_shapes(cfg_path.parent)
-            except (json.JSONDecodeError, TypeError, ValueError):
-                catalog = 1
+        loaded = shape_catalog.load(shapes, cfg_path.parent)
+        catalog = int(loaded.get("version") or 1)
+        catalog_shapes = loaded["shapes"]
         carries = cfg.get("carries") if isinstance(cfg.get("carries"), list) else None
         directory = Directory(
             str(cfg.get("name") or "sidecar"), listen, catalog, peers_path, carries,

@@ -14,6 +14,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import shape_catalog
 import board
 import hello
 import settings as ruleset
@@ -27,22 +28,8 @@ HOST = "127.0.0.1"
 PORT = 8093
 
 
-def _private_catalog() -> tuple[Path, dict]:
-    path = board._base() / "shapes.local.json"
-    if path.is_file():
-        try:
-            data = json.loads(path.read_text())
-        except json.JSONDecodeError:
-            data = {"version": 1, "shapes": []}
-    else:
-        data = {"version": 1, "shapes": []}
-    if not isinstance(data, dict):
-        data = {"version": 1, "shapes": []}
-    data.setdefault("shapes", [])
-    return path, data
-
-
-def import_private_shape(shape: dict) -> dict:
+def import_private_shape(shape: dict, packaged: Path | None = None) -> dict:
+    packaged = packaged or HERE / "shapes.json"
     if not isinstance(shape, dict):
         raise ValueError("shape must be a JSON object")
     shape_id = str(shape.get("id") or "").strip()
@@ -53,9 +40,6 @@ def import_private_shape(shape: dict) -> dict:
     title = str(shape.get("title") or "").strip()
     if not title:
         raise ValueError("title is required")
-    public = json.loads((HERE / "shapes.json").read_text())
-    if any(row.get("id") == shape_id for row in public.get("shapes") or []):
-        raise ValueError("that id is already in the shared catalog")
     row = {
         "id": shape_id,
         "kind": shape.get("kind"),
@@ -67,71 +51,83 @@ def import_private_shape(shape: dict) -> dict:
         "note": str(shape.get("note") or ""),
         "transfer": False,
     }
-    path, catalog = _private_catalog()
-    catalog["shapes"] = [item for item in catalog["shapes"] if item.get("id") != shape_id] + [row]
-    path.write_text(json.dumps(catalog, indent=2) + "\n")
+    path = shape_catalog.state_dir(packaged) / "shapes.local.json"
+    with shape_catalog.write_lock:
+        public = shape_catalog.load(packaged, include_private=False)
+        if any(item.get("id") == shape_id for item in public["shapes"]):
+            raise ValueError("that id is already in the shared catalog")
+        catalog = shape_catalog.read_catalog(path)
+        catalog["shapes"] = [item for item in catalog["shapes"] if item.get("id") != shape_id] + [row]
+        shape_catalog.write_json(path, catalog)
     return {"summary": f"Imported {shape_id}. It is not sent to peers. Restart the marker to load it."}
 
 
 def shape_pull_request(shape_id: str) -> dict:
-    path, catalog = _private_catalog()
+    state = board._base()
+    catalog = shape_catalog.read_catalog(state / "shapes.local.json")
     shape = next((row for row in catalog.get("shapes") or [] if row.get("id") == shape_id), None)
     if shape is None:
         raise ValueError("import the shape on this node first")
     public = {key: value for key, value in shape.items() if key != "transfer"}
     public["from"] = "ours"
-    folder = HERE / "shapes"
-    folder.mkdir(exist_ok=True)
-    (folder / f"{shape_id}.json").write_text(json.dumps(public, indent=2) + "\n")
-    index_path = folder / "index.json"
-    try:
-        index = json.loads(index_path.read_text())
-    except (OSError, json.JSONDecodeError):
-        index = {"version": 1, "ids": []}
-    if shape_id not in index.get("ids", []):
-        index.setdefault("ids", []).append(shape_id)
-        index_path.write_text(json.dumps(index, indent=2) + "\n")
+    folder = HERE / "shapes" if state == HERE else state / "shape-proposals" / "shapes"
+    with shape_catalog.write_lock:
+        shape_catalog.write_json(folder / f"{shape_id}.json", public)
+        index_path = folder / "index.json"
+        source = index_path if index_path.exists() else HERE / "shapes" / "index.json"
+        index = json.loads(source.read_text(encoding="utf-8"))
+        if shape_id not in index["ids"]:
+            index["ids"].append(shape_id)
+        shape_catalog.write_json(index_path, index)
     return {
         "summary": (
-            f"Wrote shapes/{shape_id}.json for a pull request to Maveth/filter_sidecar. "
+            f"Wrote {folder}/{shape_id}.json for a pull request to Maveth/filter_sidecar. "
             "The request was not opened from here. "
             "The shape stays off the peer offer until that pull request is merged and downloaded."
         )
     }
 
 
-def sync_shapes() -> dict:
-    """Download shape files that this catalog does not have yet."""
-    catalog_path = HERE / "shapes.json"
-    catalog = json.loads(catalog_path.read_text())
-    have = {row.get("id") for row in catalog.get("shapes") or [] if isinstance(row, dict)}
+def sync_shapes(packaged: Path | None = None) -> dict:
+    """Download public additions to the shared state volume."""
+    packaged = packaged or HERE / "shapes.json"
+    state = shape_catalog.state_dir(packaged)
+    path = shape_catalog.downloads_path(packaged, state)
+    have = {row["id"] for row in shape_catalog.load(packaged, include_private=False)["shapes"]}
     try:
         with urllib.request.urlopen(SHAPES_URL + "/index.json", timeout=15) as resp:
             index = json.loads(resp.read().decode())
     except Exception as exc:
         return {"error": f"The shape repo is not reachable ({exc}). Local files are in shapes/."}
-    remote_ids = [item for item in (index.get("ids") or []) if isinstance(item, str)]
-    added = []
+    if not isinstance(index, dict) or not isinstance(index.get("ids"), list):
+        return {"error": "The shape repository returned an invalid index.", "added": []}
+    remote_ids = [item for item in index["ids"] if isinstance(item, str) and item.replace("-", "").isalnum()]
+    pending = {}
     for shape_id in remote_ids:
-        if shape_id in have:
+        if shape_id in have or shape_id in pending:
             continue
         try:
             with urllib.request.urlopen(f"{SHAPES_URL}/{shape_id}.json", timeout=15) as resp:
                 shape = json.loads(resp.read().decode())
         except Exception as exc:
-            return {"error": f"Could not download {shape_id}: {exc}", "added": added}
+            return {"error": f"Could not download {shape_id}: {exc}", "added": []}
         if not isinstance(shape, dict) or shape.get("id") != shape_id:
             continue
         shape = spamcore.sanitize_shape(shape)
         if shape.get("id") != shape_id:
             continue
-        catalog.setdefault("shapes", []).append(shape)
-        (HERE / "shapes" / f"{shape_id}.json").write_text(json.dumps(shape, indent=2) + "\n")
-        added.append(shape_id)
-        have.add(shape_id)
-    if added:
-        catalog_path.write_text(json.dumps(catalog, indent=2) + "\n")
-    summary = f"Remote {len(remote_ids)}. Local {len(have)}. Added {len(added)}."
+        pending[shape_id] = shape
+    added = []
+    with shape_catalog.write_lock:
+        have = {row["id"] for row in shape_catalog.load(packaged, include_private=False)["shapes"]}
+        catalog = shape_catalog.read_catalog(path)
+        for shape_id, shape in pending.items():
+            if shape_id not in have:
+                catalog["shapes"].append(shape)
+                added.append(shape_id)
+        if added:
+            shape_catalog.write_json(path, catalog)
+    summary = f"Remote {len(remote_ids)}. Local {len(have) + len(added)}. Added {len(added)}."
     if added:
         summary += " " + ", ".join(added) + ". Restart the marker to load them. They stay off."
     else:
@@ -310,10 +306,10 @@ class Handler(BaseHTTPRequestHandler):
             incoming = self._read_json()
             previous = json.loads(self.rules_path.read_text())
             if self.path == "/api/shapes":
-                self._json(200, sync_shapes())
+                self._json(200, sync_shapes(self.shapes_path))
                 return
             if self.path == "/api/shapes/import":
-                self._json(200, import_private_shape(incoming))
+                self._json(200, import_private_shape(incoming, self.shapes_path))
                 return
             if self.path == "/api/shapes/pr":
                 self._json(200, shape_pull_request(str(incoming.get("id") or "")))
