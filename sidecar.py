@@ -88,37 +88,64 @@ def load_json(path: Path) -> dict:
     return data
 
 
+def _basic(user: str, password: str) -> str:
+    import base64
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
 class Node:
     def __init__(self, cfg: dict) -> None:
         self.url = str(cfg.get("rpc_url") or "").rstrip("/")
-        cookie = str(cfg.get("cookie_file") or "")
+        self.cookie = str(cfg.get("cookie_file") or "")
         user = str(cfg.get("rpc_user") or "")
         password = str(cfg.get("rpc_password") or "")
-        if cookie:
-            pair = Path(cookie).read_text().strip()
+        if self.cookie:
+            pair = Path(self.cookie).read_text().strip()
             user, _, password = pair.partition(":")
         self._auth = None
         if user or password:
-            import base64
-            token = base64.b64encode(f"{user}:{password}".encode()).decode()
-            self._auth = f"Basic {token}"
+            self._auth = _basic(user, password)
+
+    def _reload_cookie(self) -> bool:
+        """The node writes a new cookie each time it starts. True when it changed."""
+        if not self.cookie:
+            return False
+        try:
+            user, _, password = Path(self.cookie).read_text().strip().partition(":")
+        except OSError:
+            return False
+        auth = _basic(user, password)
+        if auth == self._auth:
+            return False
+        self._auth = auth
+        return True
+
+    def _open(self, body: bytes, timeout: int):
+        """POST to the node. A 401 after a node restart gets one retry with the new cookie."""
+        for retry in (False, True):
+            req = urllib.request.Request(self.url, data=body, headers={"Content-Type": "application/json"})
+            if self._auth:
+                req.add_header("Authorization", self._auth)
+            try:
+                return urllib.request.urlopen(req, timeout=timeout)
+            except urllib.error.HTTPError as exc:
+                if retry or exc.code != 401 or not self._reload_cookie():
+                    raise
+                print("node cookie changed, read it again", flush=True)
 
     def call(self, method: str, params: list):
         if not self.url:
             raise RuntimeError("rpc_url is empty")
         body = json.dumps({"jsonrpc": "1.0", "id": "sidecar", "method": method, "params": params}).encode()
-        req = urllib.request.Request(self.url, data=body, headers={"Content-Type": "application/json"})
-        if self._auth:
-            req.add_header("Authorization", self._auth)
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with self._open(body, 60) as resp:
                 payload = json.loads(resp.read().decode())
         except urllib.error.HTTPError as exc:
             raw = exc.read().decode(errors="replace")
             try:
                 payload = json.loads(raw)
             except json.JSONDecodeError as err:
-                raise RuntimeError(f"{method}: {raw}") from err
+                raise RuntimeError(f"{method}: HTTP {exc.code} {exc.reason} {raw}".rstrip()) from err
         if payload.get("error"):
             raise RuntimeError(f"{method}: {payload['error']}")
         return payload.get("result")
@@ -131,10 +158,7 @@ class Node:
             {"jsonrpc": "1.0", "id": i, "method": method, "params": params}
             for i, (method, params) in enumerate(calls)
         ]).encode()
-        req = urllib.request.Request(self.url, data=body, headers={"Content-Type": "application/json"})
-        if self._auth:
-            req.add_header("Authorization", self._auth)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with self._open(body, timeout) as resp:
             payload = json.loads(resp.read().decode())
         if isinstance(payload, dict):
             if payload.get("error"):
