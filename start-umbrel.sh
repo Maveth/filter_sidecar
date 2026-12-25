@@ -39,4 +39,4 @@ if [ "$role" = "page" ]; then
   exec python3 -u /opt/sift/ui.py /data/rules.json "$port" /data/sidecar.log 0.0.0.0
 fi
 touch /data/sidecar.log
-exec python3 -u /opt/sift/sidecar.py /data/config.json >> /data/sidecar.log 2>&1
+exec python3 -u /opt/sift/sidecar.py /data/config.json
