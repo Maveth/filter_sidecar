@@ -37,12 +37,11 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.2_0
-          name: 'Sift StartOS #sift:0.1.2:0'
+          tag_name: sift_0.1.3_0
+          name: 'Sift StartOS #sift:0.1.3:0'
           body: |
-            Choose the installed Knots service in Connection on first setup or after installation.
-            Supports the Bitcoin Knots service and Paul's XBT and SHA256 companions.
-            Peers require protocol 2 and the same chain. Dry run skips transaction submission.
+            Cookie-authenticated Sift connections refresh their login when the node rotates its RPC cookie.
+            Connect to standalone Plumb or Knots RPC from StartOS, or choose Plumb as the Bitcoin provider on Umbrel.
             The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
           make_latest: true

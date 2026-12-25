@@ -871,5 +871,56 @@ class RulesTest(unittest.TestCase):
         self.assertIsNone(_known_script(xonly(9) + b"\xad" + b"\x21" + b"\x11" * 33))
 
 
+class CookieTest(unittest.TestCase):
+    def test_a_new_cookie_after_a_node_restart_is_read_again(self):
+        import base64
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        good = {"auth": ""}
+
+        class Rpc(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                if self.headers.get("Authorization") != good["auth"]:
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                req = json.loads(body)
+                out = [{"id": r["id"], "result": [], "error": None} for r in req] if isinstance(req, list) else {"id": req["id"], "result": [], "error": None}
+                data = json.dumps(out).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        def cookie(path, pair):
+            path.write_text(pair)
+            good["auth"] = "Basic " + base64.b64encode(pair.encode()).decode()
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Rpc)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / ".cookie"
+                cookie(path, "__cookie__:one")
+                node = sidecar.Node({"rpc_url": f"http://127.0.0.1:{server.server_address[1]}", "cookie_file": str(path)})
+                self.assertEqual(node.call("getrawmempool", []), [])
+                cookie(path, "__cookie__:two")
+                self.assertEqual(node.call("getrawmempool", []), [])
+                cookie(path, "__cookie__:three")
+                self.assertEqual(node.batch([("getrawmempool", [])]), [[]])
+                good["auth"] = "wrong"
+                with self.assertRaises(RuntimeError) as err:
+                    node.call("getrawmempool", [])
+                self.assertIn("HTTP 401", str(err.exception))
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

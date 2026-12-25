@@ -15,6 +15,9 @@ import {
 
 function upstreamFrom(settings: Settings, discovered: string | undefined): string {
   const host = (settings.nodeHost || '').trim()
+  if (settings.backend === 'external') {
+    return `${settings.rpcTls ? 'https' : 'http'}://${host}:${settings.nodePort}`
+  }
   if (settings.backend === 'bitcoind' && host) {
     const port = settings.nodePort || nodePortDefault
     return `http://${host}:${port}`
@@ -25,33 +28,34 @@ function upstreamFrom(settings: Settings, discovered: string | undefined): strin
   return discovered
 }
 
-function mounts(id: NodeId) {
-  return sdk.Mounts.of()
-    .mountVolume({
-      volumeId: 'main',
-      subpath: null,
-      mountpoint: dataDir,
-      readonly: false,
-    })
-    .mountDependency({
-      dependencyId: id,
-      volumeId: 'main',
-      subpath: null,
-      mountpoint: knotsMount,
-      readonly: true,
-    })
+function mounts(id: NodeId | 'external') {
+  const own = sdk.Mounts.of().mountVolume({
+    volumeId: 'main',
+    subpath: null,
+    mountpoint: dataDir,
+    readonly: false,
+  })
+  if (id === 'external') return own
+  return own.mountDependency({
+    dependencyId: id,
+    volumeId: 'main',
+    subpath: null,
+    mountpoint: knotsMount,
+    readonly: true,
+  })
 }
 
 export const main = sdk.setupMain(async ({ effects }) => {
   const settings = await settingsJson.read().const(effects)
   const id = settings?.backend
   if (!settings || !id) throw new Error('Select a Bitcoin node in Connection before starting Sift.')
-  const discovered = await nodeRpcUrl(effects, id)
+  const discovered = id === 'external' ? undefined : await nodeRpcUrl(effects, id)
   const pagePort = pagePortDefault
   const peerPort = peerPortDefault
   await runtimeConfig.write(effects, {
     rpc_url: upstreamFrom(settings, discovered),
-    cookie_file: `${knotsMount}/.cookie`,
+    cookie_file: id === 'external' ? '' : `${knotsMount}/.cookie`,
+    ...(id === 'external' ? { rpc_user: settings.rpcUser, rpc_password: settings.rpcPassword } : {}),
     rules_file: `${dataDir}/rules.json`,
     shapes_file: `${installDir}/shapes.json`,
     listen: `0.0.0.0:${peerPort}`,
@@ -62,13 +66,15 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const image = { imageId: 'sift' as const }
   const marker = await sdk.SubContainer.eager(effects, image, mounts(id), 'sift-marker')
   const page = await sdk.SubContainer.eager(effects, image, mounts(id), 'sift-page')
-  const rootfs = await marker.rootfs
-  await FileHelper.string(`${rootfs}${knotsMount}/.cookie`)
-    .read(
-      (cookie) => cookie,
-      (prev, next) => next === null || prev === next,
-    )
-    .const(effects)
+  if (id !== 'external') {
+    const rootfs = await marker.rootfs
+    await FileHelper.string(`${rootfs}${knotsMount}/.cookie`)
+      .read(
+        (cookie) => cookie,
+        (prev, next) => next === null || prev === next,
+      )
+      .const(effects)
+  }
 
   return sdk.Daemons.of(effects)
     .addDaemon('marker', {

@@ -15,25 +15,34 @@ const inputSpec = InputSpec.of({
         values[id] = nodes[id].title
       }
     }
+    values.external = 'External Plumb / Knots node (RPC)'
     return { name: 'Bitcoin node', values, default: '' }
   }),
   nodeHost: Value.text({
-    name: 'Bitcoin service host override (optional)',
+    name: 'Bitcoin RPC host',
     required: false,
     default: '',
     placeholder: '',
-    description: 'Only used for the standard Bitcoin service. Leave blank for automatic discovery.',
+    description: 'For an external node enter its hostname or IP. For the standard Bitcoin service leave blank for discovery.',
   }),
   nodePort: Value.number({
     name: i18n('Node port'),
-    description: i18n(
-      'Bitcoin RPC port. The StartOS package default is 8332, not a LAN port such as 65495.',
-    ),
+    description: 'Used for an external RPC connection or the standard Bitcoin host override. Installed companion services supply their own port.',
     required: true,
     default: nodePortDefault,
     min: 1,
     max: 65535,
     integer: true,
+  }),
+  rpcUser: Value.text({
+    name: 'External RPC user', required: false, default: '',
+  }),
+  rpcPassword: Value.text({
+    name: 'External RPC password', required: false, default: '', masked: true,
+    description: 'Leave blank to retain the password for the same external connection.',
+  }),
+  rpcTls: Value.toggle({
+    name: 'Use HTTPS for external RPC', default: false,
   }),
   dryRun: Value.toggle({
     name: i18n('Dry run'),
@@ -53,14 +62,36 @@ export const connection = sdk.Action.withInput(
     visibility: 'enabled',
   }),
   inputSpec,
-  async ({ effects }) => settingsJson.read().const(effects),
+  async ({ effects }) => {
+    const saved = await settingsJson.read().const(effects)
+    return saved ? { ...saved, rpcPassword: '' } : null
+  },
   async ({ effects, input }) => {
-    const backend = nodeIds.find(id => id === input.backend)
+    const external = input.backend === 'external'
+    const backend = external ? 'external' : nodeIds.find(id => id === input.backend)
     if (!backend) throw new Error('Choose an installed Knots node.')
+    const host = (input.nodeHost || '').trim()
+    const user = (input.rpcUser || '').trim()
+    let password = input.rpcPassword || ''
+    if (external) {
+      if (!/^(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:]+\])$/.test(host)) {
+        throw new Error('Enter a hostname or IP address. Enter the RPC port separately.')
+      }
+      if (!user) throw new Error('Enter the external RPC username.')
+      if (!password) {
+        const saved = await settingsJson.read().once()
+        if (saved?.backend === 'external' && saved.nodeHost === host &&
+            saved.nodePort === input.nodePort && saved.rpcUser === user &&
+            Boolean(saved.rpcTls) === input.rpcTls) password = saved.rpcPassword || ''
+      }
+      if (!password) throw new Error('Enter the password for this external RPC connection.')
+    }
     await settingsJson.merge(effects, {
       backend, dryRun: input.dryRun,
-      nodeHost: backend === 'bitcoind' ? input.nodeHost || '' : '',
-      nodePort: backend === 'bitcoind' ? input.nodePort : nodePortDefault,
+      nodeHost: external || backend === 'bitcoind' ? host : '',
+      nodePort: external || backend === 'bitcoind' ? input.nodePort : nodePortDefault,
+      rpcUser: external ? user : '', rpcPassword: external ? password : '',
+      rpcTls: external && input.rpcTls,
     })
     await sdk.action.clearTask(effects, 'sift:select-node')
   },
