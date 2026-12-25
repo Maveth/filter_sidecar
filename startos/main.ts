@@ -1,9 +1,10 @@
 import { FileHelper } from '@start9labs/start-sdk'
 import { runtimeConfig, settingsJson, Settings } from './fileModels/settings.json'
+import { NodeId } from './nodes'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
 import {
-  bitcoindRpcUrl,
+  nodeRpcUrl,
   dataDir,
   installDir,
   knotsMount,
@@ -14,7 +15,7 @@ import {
 
 function upstreamFrom(settings: Settings, discovered: string | undefined): string {
   const host = (settings.nodeHost || '').trim()
-  if (host) {
+  if (settings.backend === 'bitcoind' && host) {
     const port = settings.nodePort || nodePortDefault
     return `http://${host}:${port}`
   }
@@ -24,7 +25,7 @@ function upstreamFrom(settings: Settings, discovered: string | undefined): strin
   return discovered
 }
 
-function mounts() {
+function mounts(id: NodeId) {
   return sdk.Mounts.of()
     .mountVolume({
       volumeId: 'main',
@@ -33,7 +34,7 @@ function mounts() {
       readonly: false,
     })
     .mountDependency({
-      dependencyId: 'bitcoind',
+      dependencyId: id,
       volumeId: 'main',
       subpath: null,
       mountpoint: knotsMount,
@@ -42,12 +43,10 @@ function mounts() {
 }
 
 export const main = sdk.setupMain(async ({ effects }) => {
-  const settings = (await settingsJson.read().const(effects)) ?? {
-    nodeHost: '',
-    nodePort: nodePortDefault,
-    dryRun: false,
-  }
-  const discovered = await bitcoindRpcUrl(effects)
+  const settings = await settingsJson.read().const(effects)
+  const id = settings?.backend
+  if (!settings || !id) throw new Error('Select a Bitcoin node in Connection before starting Sift.')
+  const discovered = await nodeRpcUrl(effects, id)
   const pagePort = pagePortDefault
   const peerPort = peerPortDefault
   await runtimeConfig.write(effects, {
@@ -61,8 +60,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
   })
 
   const image = { imageId: 'sift' as const }
-  const marker = await sdk.SubContainer.eager(effects, image, mounts(), 'sift-marker')
-  const page = await sdk.SubContainer.eager(effects, image, mounts(), 'sift-page')
+  const marker = await sdk.SubContainer.eager(effects, image, mounts(id), 'sift-marker')
+  const page = await sdk.SubContainer.eager(effects, image, mounts(id), 'sift-page')
   const rootfs = await marker.rootfs
   await FileHelper.string(`${rootfs}${knotsMount}/.cookie`)
     .read(

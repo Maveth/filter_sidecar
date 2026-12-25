@@ -1,4 +1,5 @@
 import { T } from '@start9labs/start-sdk'
+import { NodeId, nodes } from './nodes'
 import { sdk } from './sdk'
 
 export const nodePortDefault = 8332
@@ -14,12 +15,12 @@ export const peerHostId = 'peers'
 export const uiInterfaceId = 'ui'
 export const peerInterfaceId = 'peers'
 
-export const bitcoindRpcUrl = async (effects: T.Effects) => {
+export const nodeRpcUrl = async (effects: T.Effects, id: NodeId) => {
   const bridge = await sdk.host
     .getBridgeAddress(effects, {
-      packageId: 'bitcoind',
+      packageId: id,
       hostId: btcRpcHostId,
-      internalPort: nodePortDefault,
+      internalPort: nodes[id].port,
       ssl: false,
     })
     .const()

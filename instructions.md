@@ -2,16 +2,15 @@
 
 Marks transactions in the mempool of Bitcoin Knots on a StartOS 0.4 server, then leaves them out of the block. The existing Sift page is the screen for those rules. This package does not change Knots settings and it does not restart Knots.
 
-Install Bitcoin Knots first, and leave it running. Then sideload this package and start it.
+Install and start your Knots node, then install Sift and complete its Connection task.
 
 ## Connection
 
 Open **Sift**, then **Connection**.
 
-- Leave **Node host** blank and **Node port** at **8332**. That uses Bitcoin on this same server.
-- Leave **Dry run** off. On, Sift only logs and does not mark the mempool.
+Choose the installed Knots service that owns the mempool. The Bitcoin service includes compatible registry flavors such as Kilombino's Knots. Paul's XBT and SHA256 companions appear separately. Leave the host override blank to discover the RPC endpoint. Dry run reads the mempool and logs matches without applying priorities or submitting packages.
 
-Saving restarts Sift so the new connection loads.
+Reopen **Connection** to switch nodes later. Sift reconnects with the selected node's cookie and retains your rules. Earlier priority changes belong to the previous node. Peer exchange requires protocol 2 and the same chain fingerprint. Older peers must upgrade to exchange data.
 
 ## Rules
 
@@ -25,7 +24,7 @@ The hello port is for another Sift. The address on the **Interfaces** page is th
 
 ## Umbrel
 
-This is the same program. The listing version stays 0.1.1. Umbrel builds the image on the device from this folder. The StartOS package is a different install.
+This is the same program. Umbrel uses the Bitcoin provider selected on that platform. Umbrel builds the image on the device from this folder. The StartOS package is a different install.
 
 Umbrel only installs from an app store, and it replaces the official store from git, so a folder dropped there is removed on the next store update. Make a separate store:
 

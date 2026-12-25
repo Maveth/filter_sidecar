@@ -14,6 +14,7 @@ import socket
 import subprocess
 import threading
 import time
+from typing import BinaryIO
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,7 +26,7 @@ def _stamp(*args, **kwargs):
 
 print = _stamp
 
-PROTO = 1
+PROTO = 2
 CARRIES = ("spam", "whitelist")
 
 
@@ -169,15 +170,10 @@ def hello_body(name: str, listen: str, catalog: int, carries: list[str], commit:
     return body
 
 
-def read_message(conn: socket.socket) -> dict | None:
-    conn.settimeout(3)
-    data = b""
-    while b"\n" not in data and len(data) < 2_000_000:
-        chunk = conn.recv(1024)
-        if not chunk:
-            break
-        data += chunk
-    line = data.split(b"\n", 1)[0]
+def read_message(reader: BinaryIO) -> dict | None:
+    line = reader.readline(2_000_001)
+    if len(line) > 2_000_000 or not line.endswith(b"\n"):
+        return None
     try:
         body = json.loads(line.decode())
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -187,8 +183,8 @@ def read_message(conn: socket.socket) -> dict | None:
     return body
 
 
-def read_hello(conn: socket.socket) -> dict | None:
-    body = read_message(conn)
+def read_hello(reader: BinaryIO) -> dict | None:
+    body = read_message(reader)
     if body is None or body.get("op") != "hello":
         return None
     return body
@@ -199,8 +195,9 @@ def write_hello(conn: socket.socket, body: dict) -> None:
 
 
 class Directory:
-    def __init__(self, name: str, listen: str, catalog: int, path: Path, carries: list[str] | None = None, announce: str = "", commit: str = "") -> None:
+    def __init__(self, name: str, listen: str, catalog: int, path: Path, carries: list[str] | None = None, announce: str = "", commit: str = "", *, chain_id: str) -> None:
         self.name = name
+        self.chain_id = chain_id
         self.listen = listen
         self.announce = announce or listen
         self.commit = commit
@@ -236,6 +233,8 @@ class Directory:
         try:
             loaded = json.loads(self.path.read_text())
         except (OSError, json.JSONDecodeError):
+            return
+        if not isinstance(loaded, dict) or (loaded.get("self") or {}).get("chain_id") != self.chain_id:
             return
         rows = loaded.get("peers") if isinstance(loaded, dict) else None
         if not isinstance(rows, list):
@@ -274,21 +273,24 @@ class Directory:
             server.close()
 
     def _incoming(self, conn: socket.socket, addr: tuple) -> None:
+        conn.settimeout(3)
+        reader = conn.makefile("rb")
         try:
-            remote = read_hello(conn)
-            accept = bool(remote) and remote.get("proto") == PROTO
+            remote = read_hello(reader)
+            reason = self._mismatch(remote)
+            accept = reason is None
             reply = self._hello()
             reply["accept"] = accept
             if not accept:
-                reply["reason"] = "proto" if remote else "malformed"
+                reply["reason"] = reason
             write_hello(conn, reply)
             if accept and remote is not None:
-                request = read_message(conn)
+                request = read_message(reader)
                 asked = request.get("ids") if isinstance(request, dict) and request.get("op") == "get" else []
                 items = self.data_for(asked, str(remote.get("name") or remote.get("listen") or ""))
                 write_hello(conn, {"op": "data", "items": items})
                 write_hello(conn, {"op": "get", "ids": self.wants(remote.get("inv") or [])})
-                reply_data = read_message(conn)
+                reply_data = read_message(reader)
                 if isinstance(reply_data, dict) and reply_data.get("op") == "data":
                     self.take_data(remote, reply_data.get("items") or [])
                 self.absorb_known(remote.get("known") or [])
@@ -297,6 +299,7 @@ class Directory:
         except OSError as exc:
             print(f"hello in {addr[0]}: {exc}", flush=True)
         finally:
+            reader.close()
             conn.close()
 
     def dial(self, address: str, direction: str = "out", record_failure: bool = False) -> bool:
@@ -305,22 +308,25 @@ class Directory:
             return False
         host, port = parsed
         conn = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        reader = conn.makefile("rb")
         try:
             conn.settimeout(0.5)
             conn.connect((host, port))
             conn.settimeout(3)
             write_hello(conn, self._hello())
-            remote = read_hello(conn)
-            if not remote or remote.get("accept") is not True or remote.get("proto") != PROTO:
-                if record_failure or (remote and remote.get("proto") not in (None, PROTO)):
-                    self.remember(remote or {"listen": address, "accept": False, "reason": "proto"}, direction, address)
+            remote = read_hello(reader)
+            reason = self._mismatch(remote)
+            if reason or remote.get("accept") is not True:
+                if record_failure or remote:
+                    refused = dict(remote or {}, accept=False, reason=reason or remote.get("reason"))
+                    self.remember(refused, direction, address)
                 return False
             wanted = self.wants(remote.get("inv") or [])
             write_hello(conn, {"op": "get", "ids": wanted})
-            incoming = read_message(conn)
+            incoming = read_message(reader)
             if isinstance(incoming, dict) and incoming.get("op") == "data":
                 self.take_data(remote, incoming.get("items") or [])
-            request = read_message(conn)
+            request = read_message(reader)
             asked = request.get("ids") if isinstance(request, dict) and request.get("op") == "get" else []
             items = self.data_for(asked, str(remote.get("name") or remote.get("listen") or address))
             write_hello(conn, {"op": "data", "items": items})
@@ -331,6 +337,7 @@ class Directory:
                 self.remember({"listen": address, "accept": False, "reason": "unreachable"}, direction, address)
             return False
         finally:
+            reader.close()
             conn.close()
         self.remember(remote, direction, address)
         return True
@@ -381,8 +388,18 @@ class Directory:
         if changed:
             self.publish()
 
+    def _mismatch(self, remote: dict | None) -> str | None:
+        if not remote:
+            return "malformed"
+        if remote.get("proto") != PROTO:
+            return "proto"
+        if not self.chain_id or remote.get("chain_id") != self.chain_id:
+            return "chain"
+        return None
+
     def _hello(self) -> dict:
         body = hello_body(self.name, self.announce, self.catalog, self.carries, self.commit, self.known_addresses())
+        body["chain_id"] = self.chain_id
         body["inv"] = self.inv()
         return body
 

@@ -1,11 +1,10 @@
 import { sdk } from './sdk'
+import { settingsJson } from './fileModels/settings.json'
+import { nodes } from './nodes'
 
-export const setDependencies = sdk.setupDependencies(async () => {
-  return {
-    bitcoind: {
-      kind: 'running',
-      versionRange: '>=#knots:29.4.2:4',
-      healthChecks: ['bitcoind'],
-    },
-  }
+export const setDependencies = sdk.setupDependencies(async ({ effects }) => {
+  const id = (await settingsJson.read().const(effects))?.backend
+  if (!id) return {}
+  const node = nodes[id]
+  return { [id]: { kind: 'running' as const, versionRange: node.range, healthChecks: [node.health] } }
 })

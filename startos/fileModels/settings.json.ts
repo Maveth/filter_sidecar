@@ -3,6 +3,7 @@ import { sdk } from '../sdk'
 import { nodePortDefault } from '../utils'
 
 export const settingsShape = z.object({
+  backend: z.enum(['bitcoind', 'knots-blake2b', 'knots-prerdts']).optional(),
   nodeHost: z.string().catch(''),
   nodePort: z.number().int().catch(nodePortDefault),
   dryRun: z.boolean().catch(false),

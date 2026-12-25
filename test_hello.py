@@ -44,7 +44,7 @@ class HelloTest(unittest.TestCase):
         self.assertFalse(probe_is_due(1000, 1000 + 3599))
         self.assertTrue(probe_is_due(1000, 1000 + 3600))
         with TemporaryDirectory() as tmp:
-            directory = Directory("local", "127.0.0.1:28335", 1, Path(tmp) / "peers.json", announce="203.0.113.9:8337")
+            directory = Directory("local", "127.0.0.1:28335", 1, Path(tmp) / "peers.json", announce="203.0.113.9:8337", chain_id="main:xbt")
             directory.peers["34.72.58.183:8337"] = {"address": "34.72.58.183:8337", "accept": True}
             directory.set_identity("harbor", "198.51.100.8:9337")
             self.assertEqual(directory._hello()["name"], "harbor")
@@ -59,8 +59,8 @@ class HelloTest(unittest.TestCase):
             left_port = free_port()
             right_port = free_port()
             root = Path(tmp)
-            left = Directory("local", f"127.0.0.1:{left_port}", 1, root / "local.peers.json")
-            right = Directory("seed", f"127.0.0.1:{right_port}", 1, root / "seed.peers.json")
+            left = Directory("local", f"127.0.0.1:{left_port}", 1, root / "local.peers.json", chain_id="main:xbt")
+            right = Directory("seed", f"127.0.0.1:{right_port}", 1, root / "seed.peers.json", chain_id="main:xbt")
             left.inbox_path = root / "local.inbox.json"
             right.inbox_path = root / "seed.inbox.json"
             (root / "sift-local.json").write_text('{"accept_packages": true}\n')
@@ -119,6 +119,11 @@ class HelloTest(unittest.TestCase):
                 bad.close()
             self.assertFalse(reply["accept"])
             self.assertEqual(reply["reason"], "proto")
+            right.chain_id = "main:spm"
+            self.assertFalse(right.dial(left.listen))
+            self.assertEqual(right.peers[left.listen]["reason"], "chain")
+            self.assertFalse(right.peers[left.listen]["accept"])
+            self.assertEqual(left._mismatch({"proto": PROTO}), "chain")
             left.stop()
             right.stop()
 
@@ -137,6 +142,7 @@ class SavedPeerTest(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "peers.json"
             path.write_text(json.dumps({
+                "self": {"chain_id": "main:xbt"},
                 "peers": [{
                     "address": "34.72.58.183:8337",
                     "direction": "out",
@@ -145,7 +151,7 @@ class SavedPeerTest(unittest.TestCase):
                     "accept": True,
                 }],
             }))
-            directory = Directory("local", "127.0.0.1:1", 1, path)
+            directory = Directory("local", "127.0.0.1:1", 1, path, chain_id="main:xbt")
             directory._load_saved_peers()
             directory.publish()
             saved = json.loads(path.read_text())["peers"][0]
@@ -155,7 +161,7 @@ class SavedPeerTest(unittest.TestCase):
 class SendPackageTest(unittest.TestCase):
     def test_an_off_whitelist_is_not_sent_and_a_received_package_is_not_forwarded(self):
         with TemporaryDirectory() as tmp:
-            directory = Directory("local", "127.0.0.1:1", 1, Path(tmp) / "peers.json")
+            directory = Directory("local", "127.0.0.1:1", 1, Path(tmp) / "peers.json", chain_id="main:xbt")
             held = directory.add_package("WLS-2", "aa", "bb", local=True)
             received = directory.add_package("WLS-1", "cc", "dd")
             self.assertNotIn(f"pkg:{held}", directory.inv())
@@ -170,7 +176,7 @@ class SendPackageTest(unittest.TestCase):
 class OfferTest(unittest.TestCase):
     def test_a_private_shape_is_not_offered(self):
         with TemporaryDirectory() as tmp:
-            directory = Directory("local", "127.0.0.1:1", 1, Path(tmp) / "peers.json")
+            directory = Directory("local", "127.0.0.1:1", 1, Path(tmp) / "peers.json", chain_id="main:xbt")
             directory.catalog_shapes = [
                 {"id": "mine", "kind": "spam", "title": "Mine", "transfer": False},
                 {"id": "ark-exit", "kind": "whitelist", "title": "Ark exit"},
@@ -181,7 +187,7 @@ class OfferTest(unittest.TestCase):
 
     def test_shape_text_is_not_offered_as_code(self):
         with TemporaryDirectory() as tmp:
-            directory = Directory("local", "127.0.0.1:1", 1, Path(tmp) / "peers.json")
+            directory = Directory("local", "127.0.0.1:1", 1, Path(tmp) / "peers.json", chain_id="main:xbt")
             directory.catalog_shapes = [
                 {
                     "id": "WLS-2",

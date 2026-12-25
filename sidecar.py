@@ -590,6 +590,18 @@ def dry_run_enabled(cfg: dict) -> bool:
     return cfg.get("dry_run") is True
 
 
+def peer_chain_id(node: Node) -> str:
+    """Use a fork-specific block; both mainnets report main and share genesis."""
+    info = node.call("getblockchaininfo", [])
+    network = info["chain"]
+    if network == "main":
+        if info["blocks"] < 961640:
+            return ""
+        return f"main:{node.call('getblockhash', [961640])}"
+    family = "blake2b" if "difficulty_blake2b" in info else "sha256"
+    return f"{network}:{node.call('getblockhash', [0])}:{family}"
+
+
 def main() -> int:
     _mirror_startos_log()
     cfg_path = Path(sys.argv[1] if len(sys.argv) > 1 else HERE / "config.json")
@@ -643,7 +655,7 @@ def main() -> int:
         carries = cfg.get("carries") if isinstance(cfg.get("carries"), list) else None
         directory = Directory(
             str(cfg.get("name") or "sidecar"), listen, catalog, peers_path, carries,
-            announce=str(cfg.get("announce") or ""), commit=str(cfg.get("commit") or ""),
+            chain_id=peer_chain_id(node), announce=str(cfg.get("announce") or ""), commit=str(cfg.get("commit") or ""),
         )
         directory.catalog_shapes = catalog_shapes
         if cfg.get("inbox_file"):
@@ -651,6 +663,12 @@ def main() -> int:
             if not inbox_path.is_absolute():
                 inbox_path = cfg_path.parent / inbox_path
         directory.inbox_path = inbox_path
+        try:
+            previous = load_json(peers_path).get("self", {}) if peers_path.is_file() else {}
+        except (OSError, ValueError):
+            previous = {}
+        if previous.get("chain_id") != directory.chain_id:
+            directory.publish_inbox()
         directory.start()
         configured = [str(item) for item in cfg.get("peers") or []]
         local_path = cfg_path.parent / "sift-local.json"
@@ -746,6 +764,10 @@ def main() -> int:
                 print("rules loaded", flush=True)
             local = board.read_local()
             if directory is not None:
+                if peer_chain_id(node) != directory.chain_id:
+                    print("Node chain changed; restarting peer discovery", flush=True)
+                    directory.stop()
+                    return 1
                 host = str(local.get("publish_host") or "")
                 port = local.get("publish_port") or ""
                 announce = f"{host}:{port}" if host and port else str(cfg.get("announce") or "")
@@ -756,7 +778,7 @@ def main() -> int:
                 node, flags, delta, dry_run, decided, marked, whitelist_ids, one_ids, two_ids,
                 rescan, found_packages, found_paid, boosted, int(local.get("whitelist_delta_sats") or 0),
             )
-            if listen:
+            if directory is not None:
                 open_shapes = set()
                 if flags.get("whitelist_ark_zero_anchor") is True:
                     open_shapes.add("WLS-1")
@@ -791,7 +813,10 @@ def main() -> int:
                     if len(hexes) < 2:
                         continue
                     directory.add_package("WLS-2", hexes[0], hexes[1], hexes[2:], local=True)
-                submit_pending(node, directory)
+                if dry_run:
+                    directory.pending_submit.clear()
+                else:
+                    submit_pending(node, directory)
             peers_sent = 0
             if peers_path.is_file():
                 try:

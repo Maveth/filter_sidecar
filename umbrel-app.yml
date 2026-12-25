@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: sift
 category: bitcoin
 name: Sift
-version: "0.1.1"
+version: "0.1.2"
 tagline: Mark mempool spam out of the block Knots builds
 description: >-
   Sift watches the mempool of the Bitcoin app you connect and marks spam so
@@ -33,7 +33,7 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 releaseNotes: >-
-  Same Sift 0.1.1 program, packaged so Umbrel can build it. Connect it to
-  Bitcoin Knots. The hello port is 8337.
+  Peers now verify their chain before exchanging data. Dry run skips
+  transaction submission. Upgrade other Sift peers to use protocol 2.
 submitter: Maveth
 submission: https://github.com/Maveth/filter_sidecar

@@ -37,16 +37,13 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.1_5
-          name: 'Sift StartOS #sift:0.1.1:5'
+          tag_name: sift_0.1.2_0
+          name: 'Sift StartOS #sift:0.1.2:0'
           body: |
-            Sideload for StartOS 0.4. Depends on Bitcoin Knots `#knots:29.4.2:4` or newer.
-
-            Accept whitelist and Import shapes save when the name and published address are still blank. The page warns that other sidecars cannot dial this box until a published address is set.
-
-            `sift.s9pk` is the universal package. It runs on Intel/AMD and on ARM.
-
-            Install Bitcoin first, then sideload this package. Open the Sift interface for the rules. The Connection action only picks the node.
+            Choose the installed Knots service in Connection on first setup or after installation.
+            Supports the Bitcoin Knots service and Paul's XBT and SHA256 companions.
+            Peers require protocol 2 and the same chain. Dry run skips transaction submission.
+            The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
           make_latest: true
           fail_on_unmatched_files: true
