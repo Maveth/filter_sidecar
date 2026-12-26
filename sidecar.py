@@ -678,6 +678,20 @@ def main() -> int:
             chain_id=peer_chain_id(node), announce=str(cfg.get("announce") or ""), commit=str(cfg.get("commit") or ""),
         )
         directory.catalog_shapes = catalog_shapes
+
+        def refresh_bans() -> None:
+            """Knots bans apply to dials, saved peers, and addresses offered to other sidecars.
+
+            A failed RPC leaves the last list in place so a node hiccup does not
+            put a banned address back. StartOS and Umbrel both reach their node
+            through this same call.
+            """
+            try:
+                rows = node.call("listbanned", []) or []
+            except Exception as exc:
+                print(f"ban list failed: {exc}", flush=True)
+                return
+            directory.set_bans(rows)
         if cfg.get("inbox_file"):
             inbox_path = Path(str(cfg.get("inbox_file")))
             if not inbox_path.is_absolute():
@@ -689,6 +703,7 @@ def main() -> int:
             previous = {}
         if previous.get("chain_id") != directory.chain_id:
             directory.publish_inbox()
+        refresh_bans()
         directory.start()
         configured = [str(item) for item in cfg.get("peers") or []]
         local_path = cfg_path.parent / "sift-local.json"
@@ -743,8 +758,9 @@ def main() -> int:
                 if not local.get("search_now") and now < next_search:
                     time.sleep(2)
                     continue
-                targets = list(configured)
-                targets.extend(read_manual())
+                refresh_bans()
+                targets = [address for address in configured if not directory._banned(address)]
+                targets.extend(address for address in read_manual() if not directory._banned(address))
                 if local.get("search_port_plus_2", True):
                     try:
                         found = outbound_sidecar_addrs(node.call("getpeerinfo", []) or [], local.get("port_offset", 4))
@@ -752,7 +768,15 @@ def main() -> int:
                         print(f"peer list failed: {exc}", flush=True)
                         found = []
                     stamps = load_probes()
-                    due = [address for address in found if probe_is_due(stamps.get(address, 0), now)]
+                    banned_stamps = [key for key in stamps if directory._banned(key)]
+                    for key in banned_stamps:
+                        del stamps[key]
+                    if banned_stamps:
+                        save_probes(stamps)
+                    due = [
+                        address for address in found
+                        if not directory._banned(address) and probe_is_due(stamps.get(address, 0), now)
+                    ]
                     if due:
                         picked = due[0]
                         stamps[picked] = now

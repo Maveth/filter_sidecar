@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import builtins
 import hashlib
+import ipaddress
 import json
 import socket
 import subprocess
@@ -28,6 +29,30 @@ print = _stamp
 
 PROTO = 2
 CARRIES = ("spam", "whitelist")
+
+
+def ban_networks(rows) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """Knots listbanned rows. A bad row is ignored, not treated as a ban."""
+    nets = []
+    for row in rows or []:
+        raw = row.get("address") if isinstance(row, dict) else row
+        try:
+            nets.append(ipaddress.ip_network(str(raw), strict=False))
+        except (TypeError, ValueError):
+            continue
+    return nets
+
+
+def address_is_banned(address: str, nets) -> bool:
+    """True when address is host:port and that host sits inside a ban."""
+    parsed = split_addr(address)
+    if parsed is None or not nets:
+        return False
+    try:
+        host = ipaddress.ip_address(parsed[0])
+    except ValueError:
+        return False
+    return any(host in net for net in nets)
 
 
 def split_addr(addr: str) -> tuple[str, int] | None:
@@ -216,6 +241,7 @@ class Directory:
         self.inbox_path: Path | None = None
         self.inbox: dict[str, dict] = {}
         self.peers: dict[str, dict] = {}
+        self._bans: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
         self._lock = threading.Lock()
         self._stop = threading.Event()
         host, port = split_addr(listen) or ("127.0.0.1", 0)
@@ -243,7 +269,7 @@ class Directory:
             if not isinstance(row, dict):
                 continue
             listen = str(row.get("address") or "")
-            if not listen or listen == self.listen:
+            if not listen or listen == self.listen or self._banned(listen):
                 continue
             directions = [str(item) for item in (row.get("directions") or []) if item]
             if not directions and row.get("direction"):
@@ -302,9 +328,26 @@ class Directory:
             reader.close()
             conn.close()
 
+    def set_bans(self, rows) -> None:
+        """Replace the ban list from Knots. Drop saved and learned addresses that match."""
+        nets = ban_networks(rows)
+        with self._lock:
+            self._bans = nets
+            drop = [addr for addr in self.peers if address_is_banned(addr, nets)]
+            for addr in drop:
+                self.peers.pop(addr, None)
+                self._tried.pop(addr, None)
+        if drop:
+            self.publish()
+
+    def _banned(self, address: str) -> bool:
+        with self._lock:
+            nets = list(self._bans)
+        return address_is_banned(address, nets)
+
     def dial(self, address: str, direction: str = "out", record_failure: bool = False) -> bool:
         parsed = split_addr(address)
-        if parsed is None or address in {self.listen, self.announce}:
+        if parsed is None or address in {self.listen, self.announce} or self._banned(address):
             return False
         host, port = parsed
         conn = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -344,7 +387,7 @@ class Directory:
 
     def remember(self, remote: dict, direction: str, fallback: str) -> None:
         listen = str(remote.get("listen") or fallback)
-        if listen == self.listen:
+        if listen == self.listen or self._banned(listen):
             return
         row = {
             "address": listen,
@@ -410,7 +453,7 @@ class Directory:
         with self._lock:
             for row in self.peers.values():
                 address = str(row.get("address") or "")
-                if row.get("accept") and shareable_address(address):
+                if row.get("accept") and shareable_address(address) and not address_is_banned(address, self._bans):
                     found.append(address)
         return list(dict.fromkeys(found))[:50]
 
@@ -420,7 +463,7 @@ class Directory:
                 self.learn_address(address)
 
     def learn_address(self, address: str) -> None:
-        if not shareable_address(address) or address in {self.listen, self.announce}:
+        if not shareable_address(address) or address in {self.listen, self.announce} or self._banned(address):
             return
         now = time.time()
         with self._lock:
@@ -435,7 +478,7 @@ class Directory:
         with self._lock:
             others = [
                 address for address, row in self.peers.items()
-                if address != arrived and row.get("accept") and shareable_address(address)
+                if address != arrived and row.get("accept") and shareable_address(address) and not address_is_banned(address, self._bans)
             ]
         for address in others:
             threading.Thread(target=self.dial, args=(address, "out"), daemon=True).start()

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from hello import PROTO, Directory, outbound_sidecar_addrs, package_id, probe_is_due, shareable_address, txid_of_hex, write_hello
+from hello import PROTO, Directory, address_is_banned, ban_networks, outbound_sidecar_addrs, package_id, probe_is_due, shareable_address, txid_of_hex, write_hello
 
 
 def free_port() -> int:
@@ -36,6 +36,40 @@ class HelloTest(unittest.TestCase):
         self.assertEqual(len(first), 64)
         self.assertEqual(first, txid_of_hex(raw))
         self.assertEqual(txid_of_hex("ab"), "")
+
+    def test_a_knots_ban_is_not_dialed_saved_or_offered(self):
+        nets = ban_networks([
+            {"address": "203.0.113.5/32"},
+            {"address": "198.51.100.0/24"},
+            {"address": "not-an-ip"},
+        ])
+        self.assertTrue(address_is_banned("203.0.113.5:8337", nets))
+        self.assertTrue(address_is_banned("198.51.100.9:8337", nets))
+        self.assertFalse(address_is_banned("203.0.113.6:8337", nets))
+        self.assertFalse(address_is_banned("34.72.58.183:8337", nets))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "peers.json"
+            path.write_text(json.dumps({
+                "self": {"chain_id": "main:xbt"},
+                "peers": [
+                    {"address": "203.0.113.5:8337", "accept": True, "directions": ["out"]},
+                    {"address": "34.72.58.183:8337", "accept": True, "directions": ["out"]},
+                ],
+            }))
+            directory = Directory("local", "127.0.0.1:28335", 1, path, chain_id="main:xbt")
+            directory.set_bans([{"address": "203.0.113.5/32"}])
+            directory.start()
+            time.sleep(0.05)
+            directory._stop.set()
+            self.assertNotIn("203.0.113.5:8337", directory.peers)
+            self.assertIn("34.72.58.183:8337", directory.peers)
+            self.assertEqual(directory.known_addresses(), ["34.72.58.183:8337"])
+            directory.learn_address("203.0.113.5:8337")
+            self.assertNotIn("203.0.113.5:8337", directory._tried)
+            self.assertFalse(directory.dial("203.0.113.5:8337"))
+            saved = json.loads(path.read_text())
+            self.assertNotIn("203.0.113.5:8337", {row["address"] for row in saved["peers"]})
 
     def test_announced_address_is_shared_and_a_probe_waits_an_hour(self):
         self.assertFalse(shareable_address("127.0.0.1:28335"))
