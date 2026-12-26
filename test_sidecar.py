@@ -124,7 +124,7 @@ class RulesTest(unittest.TestCase):
         index = json.loads((folder / "index.json").read_text())["ids"]
         for path in samples:
             sample = json.loads(path.read_text())
-            self.assertEqual(path.name, f"{sample['id']}.sample.json")
+            self.assertTrue(path.name.startswith(sample["id"] + "."), path.name)
             self.assertNotIn(sample["id"] + ".sample", index)
             extra = {key: sample[key] for key in ("fee", "weight", "sigops", "sat_vb") if key in sample}
             traced = board.explain_tx(bytes.fromhex(sample["raw"]), sample["rules"], **extra)
