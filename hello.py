@@ -32,7 +32,7 @@ CARRIES = ("spam", "whitelist")
 
 
 def ban_networks(rows) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
-    """Knots listbanned rows. A bad row is ignored, not treated as a ban."""
+    """Rows from the node's listbanned. A bad row is ignored, not treated as a ban."""
     nets = []
     for row in rows or []:
         raw = row.get("address") if isinstance(row, dict) else row
@@ -44,7 +44,7 @@ def ban_networks(rows) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
 
 
 def address_is_banned(address: str, nets) -> bool:
-    """True when address is host:port and that host sits inside a ban."""
+    """True when address is host:port and that host is inside a node ban."""
     parsed = split_addr(address)
     if parsed is None or not nets:
         return False
@@ -329,7 +329,7 @@ class Directory:
             conn.close()
 
     def set_bans(self, rows) -> None:
-        """Replace the ban list from Knots. Drop saved and learned addresses that match."""
+        """Replace the ban list. Drop saved and learned addresses that match."""
         nets = ban_networks(rows)
         with self._lock:
             self._bans = nets

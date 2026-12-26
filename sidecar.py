@@ -680,11 +680,10 @@ def main() -> int:
         directory.catalog_shapes = catalog_shapes
 
         def refresh_bans() -> None:
-            """Knots bans apply to dials, saved peers, and addresses offered to other sidecars.
+            """The node's bans apply to dials, saved peers, and addresses offered to other sidecars.
 
-            A failed RPC leaves the last list in place so a node hiccup does not
-            put a banned address back. StartOS and Umbrel both reach their node
-            through this same call.
+            A failed listbanned leaves the last list in place, so a node hiccup does not
+            put a banned address back. StartOS and Umbrel both use this call.
             """
             try:
                 rows = node.call("listbanned", []) or []

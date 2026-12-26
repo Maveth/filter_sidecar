@@ -37,11 +37,11 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.3_1
-          name: 'Sift StartOS #sift:0.1.3:1'
+          tag_name: sift_0.1.4_0
+          name: 'Sift StartOS #sift:0.1.4:0'
           body: |
-            Public downloads and private imports share persistent storage between the dashboard and marker.
-            Private shapes appear on the dashboard and stay off peer offers.
+            The node ban list is applied to the sidecar.
+            A banned address is not dialed, saved, or offered to other sidecars.
             The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
           overwrite_files: false

@@ -1,10 +1,10 @@
 import { VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '#sift:0.1.3:1',
+  version: '#sift:0.1.4:0',
   releaseNotes: {
     en_US:
-      'Imported private shapes appear on the dashboard. Public downloads and private imports persist across restarts and upgrades. Private definitions stay on this node.',
+      'The node ban list is applied to the sidecar. A banned address is not dialed, saved, or offered to other sidecars.',
   },
   migrations: {
     up: async () => {},
