@@ -37,13 +37,12 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.10_0
-          name: 'Sift StartOS #sift:0.1.10:0'
+          tag_name: sift_0.1.11_0
+          name: 'Sift StartOS #sift:0.1.11:0'
           body: |
-            The next block legend shows that block height.
-            NODE FILTER reads the chain first. A BLAKE2b node keeps the old peer rule.
-            A SHA-256 node keeps its own peers and only two BLAKE2B peers.
-            A missing Knots switch is not treated as on, so that card can be tested.
+            NODE FILTER runs on its own about every 15 seconds, even when listen is empty.
+            It does not open the peer directory port.
+            The chain check and the same peer exemptions stay.
             The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
           overwrite_files: false

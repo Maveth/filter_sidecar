@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: sift
 category: bitcoin
 name: Sift
-version: "0.1.10"
+version: "0.1.11"
 tagline: Mark mempool spam out of the block Knots builds
 description: >-
   Sift watches the mempool of the Bitcoin app you connect and marks spam so
@@ -33,6 +33,6 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 releaseNotes: >-
-  The next block legend shows that block height. NODE FILTER reads the chain first. A BLAKE2b node keeps the old peer rule. A SHA-256 node keeps its own peers and only two BLAKE2B peers. A missing Knots switch is not treated as on, so that card can be tested.
+  NODE FILTER runs on its own about every 15 seconds, even when listen is empty. It does not open the peer directory port. The chain check and the same peer exemptions stay.
 submitter: Maveth
 submission: https://github.com/Maveth/filter_sidecar

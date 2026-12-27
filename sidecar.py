@@ -32,6 +32,7 @@ print = _stamp
 _SATOSHI_VERSION = re.compile(r"/Satoshi:(\d+)\.(\d+)\.(\d+)")
 _CORE_KEEP = (32, 1, 0)
 _CORE_KEEP_COUNT = 2
+_NODE_FILTER_SECONDS = 15
 
 
 def _service_text(peer: dict) -> str:
@@ -117,6 +118,40 @@ def apply_node_filter(node: Node, peers: list[dict]) -> int:
         print(f"node filter drop id={peer_id} {peer.get('subver') or ''}", flush=True)
         dropped += 1
     return dropped
+
+
+def load_sift_local(path: Path) -> dict:
+    try:
+        loaded = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        loaded = {}
+    if not isinstance(loaded, dict):
+        loaded = {}
+    return loaded
+
+
+def node_filter_pass(node: Node, local: dict) -> int:
+    """One getpeerinfo and disconnect pass. Off, or an empty peer list, drops nothing."""
+    if local.get("node_filter", True) is not True:
+        return 0
+    try:
+        peers = node.call("getpeerinfo", []) or []
+    except Exception as exc:
+        print(f"node filter peer list failed: {exc}", flush=True)
+        return 0
+    if not isinstance(peers, list) or not peers:
+        return 0
+    return apply_node_filter(node, peers)
+
+
+def node_filter_loop(node: Node, local_path: Path) -> None:
+    """Run NODE FILTER on its own. It does not open the peer-directory port."""
+    while True:
+        try:
+            node_filter_pass(node, load_sift_local(local_path))
+        except Exception as exc:
+            print(f"node filter pass failed: {exc}", flush=True)
+        time.sleep(_NODE_FILTER_SECONDS)
 
 from spamcore import ANCHOR_SCRIPT, package_from_entry, package_paid_clean, prevout_scripts, single_opreturn, tx_input_outpoints, tx_is_ark_whitelist, wants_prevouts, whitelist_items, tx_reject_reason, _tx_parts
 
@@ -851,14 +886,12 @@ def main() -> int:
                 targets = [address for address in configured if not directory._banned(address)]
                 targets.extend(address for address in read_manual() if not directory._banned(address))
                 peers: list[dict] = []
-                if local.get("search_port_plus_2", True) or local.get("node_filter", True) is True:
+                if local.get("search_port_plus_2", True):
                     try:
                         peers = node.call("getpeerinfo", []) or []
                     except Exception as exc:
                         print(f"peer list failed: {exc}", flush=True)
                         peers = []
-                if local.get("node_filter", True) is True and peers:
-                    apply_node_filter(node, peers)
                 if local.get("search_port_plus_2", True):
                     found = outbound_sidecar_addrs(peers, local.get("port_offset", 4))
                     stamps = load_probes()
@@ -892,6 +925,13 @@ def main() -> int:
                 time.sleep(2)
 
         threading.Thread(target=find_peers, name="sidecar-find", daemon=True).start()
+    if not once:
+        threading.Thread(
+            target=node_filter_loop,
+            args=(node, cfg_path.parent / "sift-local.json"),
+            name="sidecar-node-filter",
+            daemon=True,
+        ).start()
     while True:
         try:
             now = rules_stamp(rules_path)

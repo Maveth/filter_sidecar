@@ -196,7 +196,7 @@
       </fieldset>
       <fieldset>
         <legend>Node</legend>
-        <label><input type="checkbox" name="node_filter" title="From FlyTheElephant's bitcoin-peer-manager. BLAKE2B peers stay. A manual addnode stays. Up to 2 inbound peers at Satoshi 32.1.0 or newer stay for cross-chain relay. The rest are disconnected and not banned, so they can connect again. On unless this box turns it off."> NODE FILTER (FlyTheElephant)</label>
+        <label><input type="checkbox" name="node_filter" title="From FlyTheElephant's bitcoin-peer-manager. Runs on its own about every 15 seconds, with or without the peer directory listen port. A BLAKE2b node keeps BLAKE2B peers and up to 2 inbound Satoshi 32.1.0 or newer. A SHA-256 node keeps its own peers and only 2 BLAKE2B peers. A manual addnode stays. Disconnected peers are not banned. On unless this box turns it off."> NODE FILTER (FlyTheElephant)</label>
         <span class="hint">Keeps BLAKE2B peers, manual addnode peers, and up to 2 inbound Satoshi 32.1.0 peers. Disconnects the rest. On until you turn it off.</span>
       </fieldset>
       <p id="reach-warn" class="err"></p>

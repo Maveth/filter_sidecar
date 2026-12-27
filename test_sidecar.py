@@ -1162,6 +1162,33 @@ class NodeFilterTest(unittest.TestCase):
 
         self.assertEqual(sidecar.apply_node_filter(Dead(), [{"id": 1}]), 0)
 
+    def test_filter_pass_runs_without_a_listen_port(self):
+        calls = []
+
+        class Node:
+            def call(self, name, args):
+                calls.append(name)
+                if name == "getpeerinfo":
+                    return [
+                        {"id": 1, "inbound": True, "conntime": 1, "servicesnames": ["BLAKE2B"], "subver": "/Satoshi:29.0.0/"},
+                        {"id": 2, "inbound": True, "conntime": 2, "servicesnames": ["BLAKE2B"], "subver": "/Satoshi:29.0.0/"},
+                        {"id": 3, "inbound": True, "conntime": 9, "servicesnames": ["BLAKE2B"], "subver": "/Satoshi:29.0.0/"},
+                        {"id": 4, "inbound": False, "conntime": 4, "servicesnames": [], "subver": "/Satoshi:28.0.0/"},
+                    ]
+                if name == "getblockchaininfo":
+                    return {"chain": "main", "blocks": 100}
+                if name == "disconnectnode":
+                    return None
+                raise AssertionError(name)
+
+        dropped = sidecar.node_filter_pass(Node(), {})
+        self.assertEqual(dropped, 1)
+        self.assertEqual(calls, ["getpeerinfo", "getblockchaininfo", "disconnectnode"])
+        calls.clear()
+        self.assertEqual(sidecar.node_filter_pass(Node(), {"node_filter": False}), 0)
+        self.assertEqual(calls, [])
+        self.assertEqual(sidecar._NODE_FILTER_SECONDS, 15)
+
 
 if __name__ == "__main__":
     unittest.main()
