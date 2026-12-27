@@ -37,12 +37,12 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.6_0
-          name: 'Sift StartOS #sift:0.1.6:0'
+          tag_name: sift_0.1.7_0
+          name: 'Sift StartOS #sift:0.1.7:0'
           body: |
-            POST /api/explain traces one transaction: the shapes, why they matched, any whitelist, and the decision.
-            A dry run prints each would-mark once.
-            Example transactions sit beside their shapes and are not downloaded.
+            NODE FILTER (FlyTheElephant) can disconnect peers that do not advertise BLAKE2B.
+            Up to 2 inbound peers at Satoshi 32.1.0 or newer stay.
+            The checkbox is off until the box turns it on.
             The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
           overwrite_files: false

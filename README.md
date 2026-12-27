@@ -32,6 +32,10 @@ python3 sidecar.py config.json
 
 Put the node login only in `config.json`. That file is not committed. `config.json.example` leaves the user and the password empty and points at `127.0.0.1`. Use a cookie file or fill in the user and password locally. `dry_run` is off unless that file sets it true. With it on, the log names the transactions and the node is not changed. A node restart forgets the marks. The next poll walks the mempool again.
 
+## Node filter
+
+The settings checkbox NODE FILTER (FlyTheElephant) is the light form of [FlyTheElephant's bitcoin-peer-manager](https://github.com/FlyTheElephant1/bitcoin-peer-manager). There is no peer database. On the sidecar's existing peer check, a peer that advertises `BLAKE2B` stays. Up to two inbound peers whose user agent is `/Satoshi:32.1.0/` or newer stay, so a SHA256 Core peer can still relay across chains. The rest are disconnected with `disconnectnode`. They are not banned. The checkbox is off until this box turns it on.
+
 ## Check one transaction
 
 `POST /api/explain` takes `{"txid":"..."}` or `{"raw":"<hex>"}` and returns the trace for the rules on this node. The call does not mark the transaction.

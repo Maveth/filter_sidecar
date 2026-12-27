@@ -130,6 +130,8 @@
       <label>Port added <input name="port_offset" type="number" min="1" max="100" value="4"> The base is the peer port plus this. 4 dials 8337 when the peer is on 8333.</label>
       <label><input type="checkbox" name="accept_packages"> Accept signed whitelist packages from peers</label>
       <label><input type="checkbox" name="import_received"> Import shapes a peer sends. They stay off until you turn the row on.</label>
+      <label><input type="checkbox" name="node_filter"> NODE FILTER (FlyTheElephant)</label>
+      <p class="note">From FlyTheElephant's bitcoin-peer-manager. On the existing peer check, peers that advertise BLAKE2B stay. Up to 2 inbound peers at Satoshi 32.1.0 or newer stay, for cross-chain relay. The rest are disconnected. They are not banned, so they can connect again. Off unless this box turns it on.</p>
       <p id="reach-warn" class="err"></p>
       <p><button type="submit">Save</button></p>
     </form>
@@ -239,6 +241,7 @@ document.getElementById("gear").addEventListener("click", async () => {
   form.port_offset.value = local.port_offset || 4;
   form.accept_packages.checked = local.accept_packages === true;
   form.import_received.checked = local.import_received === true;
+  form.node_filter.checked = local.node_filter === true;
   form.name.value = local.name || "";
   form.publish_host.value = local.publish_host || "";
   form.publish_port.value = local.publish_port || "";
@@ -260,6 +263,7 @@ document.getElementById("local").addEventListener("submit", async (event) => {
       port_offset: Number(form.port_offset.value || 4),
       accept_packages: form.accept_packages.checked,
       import_received: form.import_received.checked,
+      node_filter: form.node_filter.checked,
       name: form.name.value,
       publish_host: form.publish_host.value,
       publish_port: form.publish_port.value,
@@ -275,6 +279,7 @@ document.getElementById("local").addEventListener("submit", async (event) => {
   form.port_offset.value = saved.port_offset || 4;
   form.accept_packages.checked = saved.accept_packages === true;
   form.import_received.checked = saved.import_received === true;
+  form.node_filter.checked = saved.node_filter === true;
   form.name.value = saved.name || "";
   form.publish_host.value = saved.publish_host || "";
   form.publish_port.value = saved.publish_port || "";

@@ -1561,7 +1561,7 @@ def apply_local(current: dict, incoming: dict) -> dict:
     """
     if not isinstance(current, dict):
         current = {}
-    for key in ("search_port_plus_2", "accept_packages", "import_received"):
+    for key in ("search_port_plus_2", "accept_packages", "import_received", "node_filter"):
         if isinstance(incoming.get(key), bool):
             current[key] = incoming[key]
     if "port_offset" in incoming:
@@ -1628,6 +1628,7 @@ def read_local() -> dict:
         "import_received": False,
         "port_offset": 4,
         "whitelist_delta_sats": 1000,
+        "node_filter": False,
     }
     defaults.update(published_from_config())
     path = _base() / "sift-local.json"
@@ -1637,7 +1638,7 @@ def read_local() -> dict:
         loaded = {}
     if not isinstance(loaded, dict):
         loaded = {}
-    for key in ("search_port_plus_2", "accept_packages", "import_received"):
+    for key in ("search_port_plus_2", "accept_packages", "import_received", "node_filter"):
         if isinstance(loaded.get(key), bool):
             defaults[key] = loaded[key]
     from hello import port_offset

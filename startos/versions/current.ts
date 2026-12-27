@@ -1,10 +1,10 @@
 import { VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '#sift:0.1.6:0',
+  version: '#sift:0.1.7:0',
   releaseNotes: {
     en_US:
-      'POST /api/explain traces one transaction: the shapes, why they matched, any whitelist, and the decision. A dry run prints each would-mark once. Example transactions sit beside their shapes and are not downloaded.',
+      'NODE FILTER (FlyTheElephant) can disconnect peers that do not advertise BLAKE2B. Up to 2 inbound peers at Satoshi 32.1.0 or newer stay. The checkbox is off until the box turns it on.',
   },
   migrations: {
     up: async () => {},

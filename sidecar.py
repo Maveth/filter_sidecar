@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -27,6 +28,63 @@ def _stamp(*args, **kwargs):
     builtins.print(now, *args, **kwargs)
 
 print = _stamp
+
+_SATOSHI_VERSION = re.compile(r"/Satoshi:(\d+)\.(\d+)\.(\d+)")
+_CORE_KEEP = (32, 1, 0)
+_CORE_KEEP_COUNT = 2
+
+
+def _service_text(peer: dict) -> str:
+    names = peer.get("servicesnames") or []
+    if isinstance(names, list):
+        return ",".join(str(name) for name in names).upper()
+    return str(names).upper()
+
+
+def _satoshi_version(subver: str) -> tuple[int, int, int] | None:
+    match = _SATOSHI_VERSION.search(subver or "")
+    if match is None:
+        return None
+    return tuple(int(part) for part in match.groups())
+
+
+def node_filter_drops(peers: list[dict], keep: int = _CORE_KEEP_COUNT) -> list[dict]:
+    """Peers to disconnect. Blake peers stay. Up to `keep` oldest inbound Core 32.1.0+ stay.
+
+    The rule is the light form of FlyTheElephant's bitcoin-peer-manager. It does not ban.
+    """
+    ranked = []
+    for peer in peers:
+        if "BLAKE2B" in _service_text(peer):
+            continue
+        version = _satoshi_version(str(peer.get("subver") or ""))
+        if peer.get("inbound") and version is not None and version >= _CORE_KEEP:
+            ranked.append(peer)
+    ranked.sort(key=lambda peer: (peer.get("conntime") or 0, peer.get("id") or 0))
+    spared = {peer.get("id") for peer in ranked[: max(0, keep)] if isinstance(peer.get("id"), int)}
+    drops = []
+    for peer in peers:
+        if "BLAKE2B" in _service_text(peer):
+            continue
+        if peer.get("id") in spared:
+            continue
+        if isinstance(peer.get("id"), int):
+            drops.append(peer)
+    return drops
+
+
+def apply_node_filter(node: Node, peers: list[dict]) -> int:
+    dropped = 0
+    for peer in node_filter_drops(peers):
+        peer_id = peer["id"]
+        try:
+            node.call("disconnectnode", ["", peer_id])
+        except Exception as exc:
+            print(f"node filter drop failed id={peer_id}: {exc}", flush=True)
+            continue
+        print(f"node filter drop id={peer_id} {peer.get('subver') or ''}", flush=True)
+        dropped += 1
+    return dropped
 
 from spamcore import ANCHOR_SCRIPT, package_from_entry, package_paid_clean, prevout_scripts, single_opreturn, tx_input_outpoints, tx_is_ark_whitelist, wants_prevouts, whitelist_items, tx_reject_reason, _tx_parts
 
@@ -760,12 +818,17 @@ def main() -> int:
                 refresh_bans()
                 targets = [address for address in configured if not directory._banned(address)]
                 targets.extend(address for address in read_manual() if not directory._banned(address))
-                if local.get("search_port_plus_2", True):
+                peers: list[dict] = []
+                if local.get("search_port_plus_2", True) or local.get("node_filter") is True:
                     try:
-                        found = outbound_sidecar_addrs(node.call("getpeerinfo", []) or [], local.get("port_offset", 4))
+                        peers = node.call("getpeerinfo", []) or []
                     except Exception as exc:
                         print(f"peer list failed: {exc}", flush=True)
-                        found = []
+                        peers = []
+                if local.get("node_filter") is True and peers:
+                    apply_node_filter(node, peers)
+                if local.get("search_port_plus_2", True):
+                    found = outbound_sidecar_addrs(peers, local.get("port_offset", 4))
                     stamps = load_probes()
                     banned_stamps = [key for key in stamps if directory._banned(key)]
                     for key in banned_stamps:
