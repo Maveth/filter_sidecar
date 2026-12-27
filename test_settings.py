@@ -398,6 +398,29 @@ class PageTest(unittest.TestCase):
                 server.server_close()
 
 
+class PossibleSpamTest(unittest.TestCase):
+    def test_fee_floors_are_not_shapes(self):
+        self.assertNotIn("dust-output", board._spam_shape_ids())
+        self.assertNotIn("min-fee", board._spam_shape_ids())
+        self.assertIn("inscription", board._spam_shape_ids())
+
+    def test_empty_transaction_matches_nothing(self):
+        self.assertEqual(board.possible_spam_ids(b"", 0, 0, None, {}), [])
+
+
+class NextBlockTest(unittest.TestCase):
+    def test_template_rows_keep_weight_and_fee(self):
+        rows, total = board._block_rows([
+            {"txid": "aa" * 32, "weight": 400, "fee": 1000},
+            {"txid": "bb" * 32, "weight": 800, "fee": 100},
+            {"weight": 100, "fee": 1},
+        ])
+        self.assertEqual(total, 1200)
+        self.assertEqual(rows[0]["r"], 10.0)
+        self.assertEqual(rows[1]["r"], 0.5)
+        self.assertEqual(len(rows), 2)
+
+
 class NodeFilterDefaultTest(unittest.TestCase):
     def test_node_filter_starts_on(self):
         import os

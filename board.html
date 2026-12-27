@@ -50,6 +50,23 @@
   .home h2 { font-size: 1.15rem; margin: 1.1rem 0 0.35rem; }
   .home p, .home li { margin: 0.4rem 0; }
   .home ol { margin: 0.2rem 0 0.6rem; padding-left: 1.2rem; }
+  .block-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: center; }
+  .block-row canvas { width: 475px; max-width: 100%; height: 475px; background: #0c0e11; border: 1px solid #2c3238; border-radius: 10px; display: block; cursor: pointer; }
+  .block-row canvas.spam { background: #2a1a12; border-color: #8a5a32; }
+  .legend { width: 7.2rem; color: #9ab; font-size: 0.84rem; line-height: 1.35; }
+  .legend h2 { font-size: 1rem; margin: 0 0 0.45rem; color: #eee; }
+  .legend.spam h2 { color: #c4a574; }
+  .legend p { margin: 0.28rem 0; }
+  .swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; margin-right: 0.3rem; vertical-align: -1px; }
+  .swatch.gold { background: #1a1a1a; box-shadow: inset 0 0 0 2px #e6c34a; }
+  .swatch.low { background: #557d00; }
+  .swatch.high { background: #b30e55; }
+  .swatch.maybe { background: #8a5a32; }
+  #tx-detail { text-align: center; margin: 0.9rem auto 0; max-width: 52rem; }
+  .tx-id-row { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; max-width: 100%; }
+  #tx-id { font-family: ui-monospace, monospace; font-size: 0.92rem; word-break: break-all; }
+  #tx-copy { background: transparent; color: #cde; border: 1px solid #456; border-radius: 6px; padding: 0.15rem 0.35rem; cursor: pointer; line-height: 0; }
+  #tx-why { margin: 0.35rem 0 0; color: #bbb; }
   .shape { display: grid; grid-template-columns: 8.2rem 14rem minmax(0, 1fr) 13rem 4.6rem; gap: 0.4rem 0.8rem; align-items: start; }
   #columns { margin: 0 1.2rem 0.15rem; padding: 0.4rem 0.85rem; color: #9ab; font-size: 0.82rem; }
   #columns strong { font-weight: 600; color: #cde; }
@@ -98,11 +115,38 @@
 </div>
 <main>
   <p id="status" class="note">Loading</p>
+  <section id="block" hidden>
+    <div class="block-row">
+      <aside class="legend">
+        <h2>Next block</h2>
+        <p id="block-count">…</p>
+        <p id="block-fill">…</p>
+        <p><span class="swatch gold"></span>whitelist</p>
+        <p><span class="swatch maybe"></span>possible spam?</p>
+        <p><span class="swatch low"></span>low fee</p>
+        <p><span class="swatch high"></span>high fee</p>
+      </aside>
+      <canvas id="block-canvas"></canvas>
+      <canvas id="blocked-canvas" class="spam"></canvas>
+      <aside class="legend spam">
+        <h2>Blocked Spam!</h2>
+        <p id="blocked-count">…</p>
+        <p id="blocked-fill">…</p>
+      </aside>
+    </div>
+    <div id="tx-detail" hidden>
+      <div class="tx-id-row">
+        <code id="tx-id"></code>
+        <button type="button" id="tx-copy" aria-label="Copy txid" title="Copy txid"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3zm0 2H5v11h10v-2H8V9zm2-4v11h9V5h-9z"/></svg></button>
+      </div>
+      <p id="tx-why"></p>
+    </div>
+  </section>
   <section id="home" class="home">
     <h2>What this is</h2>
     <p>Sift watches this node's mempool. A transaction that matches a spam row gets a mining priority so low that the node leaves it out of the block it builds. The transaction stays in the mempool, and other nodes can still relay it. A whitelist row is the other direction: that shape is left unmarked, and a package can be sent to another sidecar when the row is on and this node marked the transaction.</p>
     <h2>The cards</h2>
-    <p><b>TX in mempool</b> is this page. The first number is the mempool. The red number is how many of those are marked out of the next block.</p>
+    <p><b>TX in mempool</b> opens the next block. Transactions sit in the bucket. A new one drops in from the top. One that no longer fits rises out and fades. The first number is the mempool. The red number is how many of those are marked out of the next block.</p>
     <p><b>Spam txs recently blocked</b> opens the list of those marks.</p>
     <p><b>Peer in/out</b> is who dialed this sidecar, then who this sidecar dials. One peer can be both.</p>
     <p><b>Spam shapes</b> is the catalog, then how many of the on rows are the node's own rules, then how many are Sift only.</p>
@@ -175,7 +219,7 @@
       <h2>How this works</h2>
       <p>Sift watches this node's mempool. A transaction that matches a spam row gets a mining priority so low that the node leaves it out of the block it builds. The transaction stays in the mempool, and other nodes can still relay it. A whitelist row leaves that shape unmarked, and a package can be sent to another sidecar when the row is on and this node marked the transaction.</p>
       <h2>The cards</h2>
-      <p><b>TX in mempool</b> is the first number, and the red number is how many are marked out of the next block. <b>Spam txs recently blocked</b> opens those marks. <b>Peer in/out</b> is who dialed this sidecar, then who it dials. <b>Spam shapes</b> and <b>Whitelist</b> are the catalog, then the node's own rules, then how many Sift has on. <b>Whitelist packages relayed</b> is packages received, then packages sent. A row stays after the transactions confirm.</p>
+      <p><b>TX in mempool</b> opens the next-block bucket. The first number is the mempool, and the red number is how many are marked out of the next block. <b>Spam txs recently blocked</b> opens those marks. <b>Peer in/out</b> is who dialed this sidecar, then who it dials. <b>Spam shapes</b> and <b>Whitelist</b> are the catalog, then the node's own rules, then how many Sift has on. <b>Whitelist packages relayed</b> is packages received, then packages sent. A row stays after the transactions confirm.</p>
       <h2>Getting started</h2>
       <ol>
         <li>Set the name, and a published address and port that another sidecar can dial.</li>
@@ -218,7 +262,7 @@ for (const id of ["explain-curl", "explain-curl-settings"]) {
   const box = document.getElementById(id);
   if (box) box.textContent = explainLine;
 }
-const sections = ["home", "spam", "whitelist", "peers", "sent", "stopped"];
+const sections = ["home", "block", "spam", "whitelist", "peers", "sent", "stopped"];
 function openTab(tab) {
   document.getElementById("settings").hidden = true;
   document.getElementById("gear").classList.remove("on");
@@ -229,6 +273,8 @@ function openTab(tab) {
   for (const card of document.querySelectorAll(".count")) {
     card.classList.toggle("on", card.dataset.tab === tab);
   }
+  if (tab === "block") startBlock();
+  else stopBlock();
 }
 document.addEventListener("submit", async (event) => {
   if (event.target.id !== "add-peer") return;
@@ -267,6 +313,7 @@ document.addEventListener("click", async (event) => {
 });
 
 document.getElementById("gear").addEventListener("click", async () => {
+  stopBlock();
   for (const name of sections) document.getElementById(name).hidden = true;
   document.getElementById("columns").hidden = true;
   document.getElementById("settings").hidden = false;
@@ -805,7 +852,7 @@ function show(board) {
   const tx = counts.mempool == null ? "—" : esc(counts.mempool);
   const blocked = counts.blocked == null ? "—" : esc(counts.blocked);
   document.getElementById("counts").innerHTML = [
-    countCard("TX in mempool", `${tx}<span class="bar">|</span><span class="bad">🚫 ${blocked}</span>`, "total | blocked", "home"),
+    countCard("TX in mempool", `${tx}<span class="bar">|</span><span class="bad">🚫 ${blocked}</span>`, "total | blocked", "block"),
     countCard("Spam txs recently blocked", counts.total_blocked == null ? "—" : esc(counts.total_blocked), "", "stopped"),
     countCard("peer in/out", `${esc(peersIn)}<span class="bar">|</span>${esc(peersOut)}`, "in | out", "peers"),
   ].join("");
@@ -859,6 +906,362 @@ function show(board) {
     <h2>Latest</h2>
     <table><tr><th>Transaction</th><th>Reason</th></tr>${recent}</table>`;
   document.getElementById("status").textContent = "";
+}
+
+const blockPieces = new Map();
+let blockFrame = 0;
+let blockPoll = 0;
+
+const feeLevels = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1600, 1800, 2000];
+const feeColors = ["007d3d", "557d00", "5d7d01", "637d02", "6d7d04", "757d05", "7d7d06", "867d08", "8c7d09", "957d0b", "9b7d0c", "a67d0e", "aa7d0f", "b27d10", "bb7d11", "bf7d12", "bf7815", "bf7319", "be6c1e", "be6820", "bd6125", "bd5c28", "bc552d", "bc4f30", "bc4a34", "bb4339", "bb3d3c", "bb373f", "ba3243", "b92b48", "b9254b", "b8214d", "b71d4f", "b61951", "b41453", "b30e55", "b10857", "b00259", "ae005b"];
+
+function feeColor(rate) {
+  let index = feeLevels.findIndex((level) => rate < level) - 1;
+  if (index < 0 || index >= feeColors.length) index = feeColors.length - 1;
+  return "#" + feeColors[index];
+}
+
+let keptFraction = 1;
+const keptScene = {slots: new Map(), grid: 70};
+const blockedScene = {slots: new Map(), grid: 70};
+const keptPieces = new Map();
+const blockedPieces = new Map();
+
+function squareSize(weight, perCell, grid) {
+  return Math.max(1, Math.min(grid, Math.round(Math.sqrt(Math.max(weight, 1) / perCell))));
+}
+
+function sceneFits(used, x, y, n, grid) {
+  if (x < 0 || y < 0 || x + n > grid || y + n > grid) return false;
+  for (let dy = 0; dy < n; dy += 1) {
+    for (let dx = 0; dx < n; dx += 1) {
+      if (used[y + dy][x + dx]) return false;
+    }
+  }
+  return true;
+}
+
+function scenePaint(used, x, y, n, on) {
+  for (let dy = 0; dy < n; dy += 1) {
+    for (let dx = 0; dx < n; dx += 1) used[y + dy][x + dx] = on ? 1 : 0;
+  }
+}
+
+function sceneSpot(used, n, grid) {
+  for (let y = 0; y <= grid - n; y += 1) {
+    for (let x = 0; x <= grid - n; x += 1) {
+      if (sceneFits(used, x, y, n, grid)) return {x, y};
+    }
+  }
+  return null;
+}
+
+function placeScene(scene, txs, width, height, cap) {
+  const grid = scene.grid;
+  const cell = Math.min(width, height) / grid;
+  const limit = cap > 0 ? cap : 4000000;
+  const perCell = limit / Math.pow(grid / 1.02, 2);
+  const want = new Map(txs.map((tx) => [tx.id, tx]));
+  for (const id of [...scene.slots.keys()]) {
+    if (!want.has(id)) scene.slots.delete(id);
+  }
+  const sittingIds = [...scene.slots.keys()];
+  const stir = Math.min(8, Math.max(3, Math.floor(sittingIds.length / 40)));
+  for (let i = 0; i < stir && sittingIds.length > 4; i += 1) {
+    scene.slots.delete(sittingIds[Math.floor(Math.random() * sittingIds.length)]);
+  }
+  const used = Array.from({length: grid}, () => new Uint8Array(grid));
+  const sitting = [...scene.slots.entries()].sort((a, b) => a[1].gy - b[1].gy || a[1].gx - b[1].gx);
+  for (const [, slot] of sitting) scenePaint(used, slot.gx, slot.gy, slot.n, 1);
+  for (const [id, slot] of sitting) {
+    scenePaint(used, slot.gx, slot.gy, slot.n, 0);
+    let gy = slot.gy;
+    while (gy > 0 && sceneFits(used, slot.gx, gy - 1, slot.n, grid)) gy -= 1;
+    slot.gy = gy;
+    scenePaint(used, slot.gx, slot.gy, slot.n, 1);
+    const tx = want.get(id);
+    slot.r = tx.r;
+    slot.mark = tx.mark || "";
+    slot.shapes = tx.shapes || [];
+    slot.possible = tx.possible || [];
+    slot.possible = tx.possible || [];
+  }
+  const fresh = txs.filter((tx) => !scene.slots.has(tx.id)).sort((a, b) => b.r - a.r);
+  for (const tx of fresh) {
+    const n = squareSize(tx.w, perCell, grid);
+    const spot = sceneSpot(used, n, grid);
+    if (!spot) continue;
+    scene.slots.set(tx.id, {gx: spot.x, gy: spot.y, n, r: tx.r, mark: tx.mark || "", shapes: tx.shapes || [], possible: tx.possible || []});
+    scenePaint(used, spot.x, spot.y, n, 1);
+  }
+  const placed = [];
+  for (const [id, slot] of scene.slots) {
+    placed.push({
+      id,
+      r: slot.r,
+      mark: slot.mark,
+      shapes: slot.shapes,
+      possible: slot.possible || [],
+      x: slot.gx * cell,
+      y: height - (slot.gy + slot.n) * cell,
+      w: slot.n * cell,
+      h: slot.n * cell,
+    });
+  }
+  return placed;
+}
+
+function drawOne(canvasId, pieces) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  const width = Math.max(280, Math.floor(rect.width));
+  const height = Math.max(280, Math.floor(rect.height));
+  if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
+    canvas.width = Math.floor(width * ratio);
+    canvas.height = Math.floor(height * ratio);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const spam = canvas.classList.contains("spam");
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = spam ? "#3a2416" : "#10141a";
+  ctx.fillRect(8, 8, width - 16, height - 16);
+  ctx.strokeStyle = spam ? "#8a5a32" : "#3a4654";
+  ctx.strokeRect(8, 8, width - 16, height - 16);
+  for (const piece of pieces.values()) {
+    ctx.globalAlpha = piece.alpha;
+    const maybe = piece.possible && piece.possible.length;
+    ctx.fillStyle = maybe ? "#8a5a32" : feeColor(piece.r);
+    const px = 8 + piece.x;
+    const py = 8 + piece.y;
+    const pw = Math.max(piece.w - 0.6, 0.8);
+    const ph = Math.max(piece.h - 0.6, 0.8);
+    ctx.fillRect(px, py, pw, ph);
+    if (piece.mark === "whitelist") {
+      ctx.strokeStyle = "#e6c34a";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 1.4, py + 1.4, Math.max(pw - 2.8, 0.8), Math.max(ph - 2.8, 0.8));
+    }
+  }
+  ctx.globalAlpha = 1;
+  if (canvasId === "block-canvas" && keptFraction <= 0.25) {
+    const innerTop = 8;
+    const innerBottom = height - 8;
+    const lineY = innerBottom - (innerBottom - innerTop) * 0.25;
+    ctx.strokeStyle = "#d5dde6";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.moveTo(16, lineY);
+    ctx.lineTo(width - 16, lineY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#e8eef4";
+    ctx.font = "16px sans-serif";
+    const mid = innerTop + (lineY - innerTop) / 2;
+    ctx.fillText("Try 0.1 sat/vB", width / 2, mid - 4);
+    ctx.fillStyle = "#9ab";
+    ctx.font = "14px sans-serif";
+    ctx.fillText("Spam stays blocked", width / 2, mid + 16);
+  }
+}
+
+function movePieces(pieces) {
+  for (const [id, piece] of pieces) {
+    if (piece.leaving) {
+      piece.y -= 2.2;
+      piece.alpha -= 0.03;
+      if (piece.alpha <= 0) pieces.delete(id);
+      continue;
+    }
+    piece.x += (piece.targetX - piece.x) * 0.12;
+    piece.y += (piece.targetY - piece.y) * 0.12;
+  }
+}
+
+function applyPlaced(pieces, placed) {
+  const seen = new Set();
+  for (const tx of placed) {
+    seen.add(tx.id);
+    const have = pieces.get(tx.id);
+    if (!have) {
+      pieces.set(tx.id, {id: tx.id, r: tx.r, mark: tx.mark || "", shapes: tx.shapes || [], possible: tx.possible || [], w: tx.w, h: tx.h, x: tx.x, y: -tx.h - 8, targetX: tx.x, targetY: tx.y, alpha: 1, leaving: false});
+    } else {
+      have.id = tx.id;
+      have.r = tx.r;
+      have.mark = tx.mark || "";
+      have.shapes = tx.shapes || [];
+      have.possible = tx.possible || [];
+      have.w = tx.w;
+      have.h = tx.h;
+      have.targetX = tx.x;
+      have.targetY = tx.y;
+      have.leaving = false;
+      have.alpha = 1;
+    }
+  }
+  for (const [id, piece] of pieces) {
+    if (!seen.has(id)) piece.leaving = true;
+  }
+}
+
+function stepBucket() {
+  movePieces(keptPieces);
+  movePieces(blockedPieces);
+  drawOne("block-canvas", keptPieces);
+  drawOne("blocked-canvas", blockedPieces);
+  if (!document.getElementById("block").hidden) blockFrame = requestAnimationFrame(stepBucket);
+}
+
+function innerSize(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  return [Math.max(280, rect.width) - 16, Math.max(280, rect.height) - 16];
+}
+
+function feeText(rate) {
+  if (typeof rate !== "number" || Number.isNaN(rate)) return "";
+  const shown = rate >= 10 ? String(Math.round(rate)) : rate.toFixed(1);
+  return shown + " sat/vB";
+}
+
+function reasonLine(piece, traced) {
+  const lines = [];
+  const white = [];
+  if (traced && !traced.error && Array.isArray(traced.whitelist_shapes)) {
+    for (const name of traced.whitelist_shapes) {
+      if (name && !white.includes(name)) white.push(name);
+    }
+  }
+  const possible = piece.possible || [];
+  if (piece.mark === "whitelist" || white.length) {
+    lines.push(white.join(", ") || "whitelist");
+  } else {
+    const fee = feeText(piece.r);
+    if (fee) lines.push(fee);
+  }
+  if (possible.length) {
+    lines.push("possible spam?");
+    lines.push(possible.join(", "));
+  }
+  if (traced && traced.error) lines.push(traced.error);
+  return lines.join("\n");
+}
+
+async function showPiece(piece, txid) {
+  const wrap = document.getElementById("tx-detail");
+  const id = String(txid || piece.id || "");
+  document.getElementById("tx-id").textContent = id;
+  document.getElementById("tx-why").textContent = reasonLine(piece);
+  wrap.hidden = !id;
+  if (!id) return;
+  try {
+    const traced = await fetch("/api/explain", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({txid: id}),
+    }).then((response) => response.json());
+    document.getElementById("tx-why").textContent = reasonLine(piece, traced);
+  } catch (error) {
+    document.getElementById("tx-why").textContent = reasonLine(piece);
+  }
+}
+
+function bindBlockClick(canvasId, pieces) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || canvas.dataset.bound) return;
+  canvas.dataset.bound = "1";
+  canvas.addEventListener("click", (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left - 8;
+    const y = event.clientY - rect.top - 8;
+    let hit = null;
+    let hitId = "";
+    for (const [id, piece] of pieces) {
+      if (piece.leaving) continue;
+      if (x >= piece.x && x <= piece.x + piece.w && y >= piece.y && y <= piece.y + piece.h) {
+        hit = piece;
+        hitId = id;
+      }
+    }
+    if (hit) showPiece(hit, hitId);
+  });
+}
+
+async function pullBlock() {
+  let data;
+  try {
+    data = await fetch("/api/block").then((response) => response.json());
+  } catch (error) {
+    const count = document.getElementById("block-count");
+    if (count) count.textContent = "Could not load";
+    return;
+  }
+  if (data.error) {
+    const count = document.getElementById("block-count");
+    if (count) count.textContent = "Could not load";
+    return;
+  }
+  const keptCanvas = document.getElementById("block-canvas");
+  const blockedCanvas = document.getElementById("blocked-canvas");
+  const [keptW, keptH] = innerSize(keptCanvas);
+  const [blockedW, blockedH] = innerSize(blockedCanvas);
+  const cap = data.cap || 4000000;
+  const kept = (data.txs || []).map((tx) => ({id: tx.id, w: tx.w, r: tx.r, mark: tx.mark || "", shapes: tx.shapes || [], possible: tx.possible || []}));
+  const blocked = (data.blocked || []).map((tx) => ({id: tx.id, w: tx.w, r: tx.r, mark: "spam", shapes: tx.shapes || []}));
+  applyPlaced(keptPieces, placeScene(keptScene, kept, keptW, keptH, cap));
+  applyPlaced(blockedPieces, placeScene(blockedScene, blocked, blockedW, blockedH, cap));
+  keptFraction = cap > 0 ? (data.weight || 0) / cap : 1;
+  const weight = (keptFraction * 100).toFixed(0);
+  const blockedWeight = ((data.blocked_weight || 0) / cap * 100).toFixed(0);
+  const count = document.getElementById("block-count");
+  const fill = document.getElementById("block-fill");
+  if (count) count.textContent = `${data.n} tx`;
+  if (fill) fill.textContent = `${weight}% of max weight`;
+  const blockedCount = document.getElementById("blocked-count");
+  const blockedFill = document.getElementById("blocked-fill");
+  if (blockedCount) blockedCount.textContent = `${data.blocked_n || 0} tx`;
+  if (blockedFill) blockedFill.textContent = `${blockedWeight}% of max weight`;
+}
+
+function copyTxid() {
+  const id = document.getElementById("tx-id").textContent.trim();
+  const button = document.getElementById("tx-copy");
+  if (!id) return;
+  const done = () => { button.title = "Copied"; };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(id).then(done).catch(done);
+    return;
+  }
+  const area = document.createElement("textarea");
+  area.value = id;
+  document.body.appendChild(area);
+  area.select();
+  document.execCommand("copy");
+  area.remove();
+  done();
+}
+
+function startBlock() {
+  bindBlockClick("block-canvas", keptPieces);
+  bindBlockClick("blocked-canvas", blockedPieces);
+  const copy = document.getElementById("tx-copy");
+  if (copy && !copy.dataset.bound) {
+    copy.dataset.bound = "1";
+    copy.addEventListener("click", copyTxid);
+  }
+  if (!blockFrame) blockFrame = requestAnimationFrame(stepBucket);
+  pullBlock();
+  if (!blockPoll) blockPoll = setInterval(pullBlock, 8000);
+}
+
+function stopBlock() {
+  if (blockPoll) clearInterval(blockPoll);
+  blockPoll = 0;
+  if (blockFrame) cancelAnimationFrame(blockFrame);
+  blockFrame = 0;
 }
 
 function showVersion(info) {

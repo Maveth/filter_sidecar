@@ -37,13 +37,12 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.8_0
-          name: 'Sift StartOS #sift:0.1.8:0'
+          tag_name: sift_0.1.9_0
+          name: 'Sift StartOS #sift:0.1.9:0'
           body: |
-            Show current bitcoin.conf reads that node's file.
-            On StartOS it is /mnt/knots/bitcoin.conf. Umbrel mounts the Bitcoin data directory.
-            A manual addnode peer stays. NODE FILTER (FlyTheElephant) starts on.
-            Settings keep the opening guide.
+            The mempool count opens the next block.
+            Squares are sized by weight and colored by fee. Spam kept out is a second block.
+            A whitelist has a gold ring. Click a square for the txid.
             The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
           overwrite_files: false

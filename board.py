@@ -798,6 +798,9 @@ def _whole(proposed, saved, default: int) -> int:
 
 
 _MEMPOOL: dict[str, tuple[float, dict, dict]] = {}
+_BLOCK: dict[str, tuple[float, dict]] = {}
+_POSSIBLE: dict[str, list[str]] = {}
+BLOCK_WEIGHT = 4_000_000
 
 
 def _config_for_log(log_path: Path) -> dict:
@@ -808,6 +811,276 @@ def _config_for_log(log_path: Path) -> dict:
     if not isinstance(data, dict) or not data.get("rpc_url"):
         raise ValueError("this node's connection is not configured")
     return data
+
+
+def _spam_shape_ids() -> list[str]:
+    """Spam shapes the checker can run, including ones this box has turned off."""
+    seen: list[str] = []
+    for shape_id in PREVIEW:
+        if shape_id in seen or shape_id in ("dust-output", "min-fee"):
+            continue
+        rule = LIVE_RULE.get(shape_id) or ""
+        if rule.startswith("whitelist"):
+            continue
+        seen.append(shape_id)
+    return seen
+
+
+def possible_spam_ids(raw: bytes, fee: int, weight: int, sigops: int | None, rules: dict) -> list[str]:
+    """Shape ids that would mark this transaction if that shape were on."""
+    from spamcore import tx_reject_reason
+    hits = []
+    for shape_id in _spam_shape_ids():
+        try:
+            flags, _reason = preview_flags(rules, shape_id, None)
+            got = tx_reject_reason(raw, flags, fee=fee, weight=weight, sigops=sigops)
+        except Exception:
+            continue
+        if got:
+            hits.append(shape_id)
+    return hits
+
+
+def _saved_rules(log_path: Path) -> dict:
+    name = Path(log_path).name
+    filename = "rules.seed.json" if "seed" in name else "rules.json"
+    try:
+        data = json.loads((_base() / filename).read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _annotate_possible(rows: list[dict], transactions: list, rules: dict) -> None:
+    raws: dict[str, str] = {}
+    sigops: dict[str, int] = {}
+    for tx in transactions or []:
+        if not isinstance(tx, dict):
+            continue
+        txid = str(tx.get("txid") or "")
+        data = tx.get("data")
+        if len(txid) < 16 or not isinstance(data, str):
+            continue
+        raws[txid] = data
+        if isinstance(tx.get("sigops"), int):
+            sigops[txid] = tx["sigops"]
+    for row in rows:
+        raw_hex = raws.get(row["id"])
+        if not raw_hex:
+            continue
+        cached = _POSSIBLE.get(row["id"])
+        if cached is None:
+            try:
+                raw = bytes.fromhex(raw_hex)
+            except ValueError:
+                cached = []
+            else:
+                fee = int(round(float(row["r"]) * row["w"] / 4))
+                cached = possible_spam_ids(raw, fee, int(row["w"]), sigops.get(row["id"]), rules)
+            if len(_POSSIBLE) > 20000:
+                _POSSIBLE.clear()
+            _POSSIBLE[row["id"]] = cached
+        if cached:
+            row["possible"] = cached
+
+
+def _block_rows(transactions: list) -> tuple[list[dict], int]:
+    """Weight and fee rate for each template transaction. The coinbase is not included."""
+    rows = []
+    total = 0
+    for tx in transactions:
+        if not isinstance(tx, dict):
+            continue
+        weight = int(tx.get("weight") or 0)
+        txid = str(tx.get("txid") or "")
+        if weight <= 0 or len(txid) < 16:
+            continue
+        fee = int(tx.get("fee") or 0)
+        vb = weight / 4
+        rows.append({"id": txid, "w": weight, "r": round(fee / vb, 2) if vb else 0})
+        total += weight
+    return rows, total
+
+
+def _rows_from_mempool(verbose: dict) -> tuple[list[dict], int]:
+    """A fee-sorted fill when the node will not build a template."""
+    ranked = []
+    for txid, entry in verbose.items():
+        if not isinstance(entry, dict):
+            continue
+        fees = entry.get("fees") if isinstance(entry.get("fees"), dict) else {}
+        modified = fees.get("modified")
+        base = fees.get("base", entry.get("fee"))
+        fee_btc = modified if isinstance(modified, (int, float)) else base
+        try:
+            fee_sat = int(round(float(fee_btc) * 100_000_000))
+        except (TypeError, ValueError):
+            continue
+        weight = int(entry.get("weight") or 0)
+        if weight <= 0:
+            vsize = int(entry.get("vsize") or 0)
+            weight = vsize * 4
+        if weight <= 0 or len(str(txid)) < 16:
+            continue
+        vb = weight / 4
+        ranked.append({"id": str(txid), "w": weight, "r": round(fee_sat / vb, 2) if vb else 0})
+    ranked.sort(key=lambda row: row["r"], reverse=True)
+    kept = []
+    total = 0
+    for row in ranked:
+        if total + row["w"] > BLOCK_WEIGHT:
+            continue
+        kept.append(row)
+        total += row["w"]
+    return kept, total
+
+
+_TAGS: dict[str, tuple[int, dict[str, dict]]] = {}
+
+
+def tx_tags(log_path: Path) -> dict[str, dict]:
+    """Latest spam or whitelist mark for each txid, read onward from the last pass."""
+    path = Path(log_path)
+    key = str(path)
+    offset, tags = _TAGS.get(key, (0, {}))
+    tags = dict(tags)
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return tags
+    if size < offset:
+        offset, tags = 0, {}
+    try:
+        with path.open("r", errors="replace") as handle:
+            handle.seek(offset)
+            chunk = handle.read()
+            offset = handle.tell()
+    except OSError:
+        return tags
+    for line in chunk.splitlines():
+        body = _MARK_STAMP.sub("", line.strip())
+        if body.startswith("marked "):
+            rest = body[len("marked "):]
+            txid, _, tail = rest.partition(" ")
+            reason, sep, _delta = tail.rpartition(" delta=")
+            if not sep:
+                reason = tail
+            if len(txid) == 64:
+                shapes = [reason.strip()] if reason.strip() else []
+                tags[txid] = {"kind": "spam", "shapes": shapes}
+        elif body.startswith("whitelist ") and " delta=" in body:
+            parts = body.split()
+            if len(parts) >= 2 and len(parts[1]) == 64:
+                prior = tags.get(parts[1]) or {}
+                tags[parts[1]] = {"kind": "whitelist", "shapes": prior.get("shapes") or []}
+    _TAGS[key] = (offset, tags)
+    return tags
+
+
+def _blocked_rows(node, txids: list[str], tags: dict[str, dict]) -> list[dict]:
+    if not txids:
+        return []
+    found = node.batch([("getmempoolentry", [txid]) for txid in txids])
+    rows = []
+    for txid, entry in zip(txids, found):
+        if not isinstance(entry, dict):
+            continue
+        weight = int(entry.get("weight") or 0)
+        if weight <= 0:
+            continue
+        fees = entry.get("fees") if isinstance(entry.get("fees"), dict) else {}
+        fee_btc = fees.get("base", entry.get("fee"))
+        try:
+            fee_sat = int(round(float(fee_btc) * 100_000_000))
+        except (TypeError, ValueError):
+            fee_sat = 0
+        vb = weight / 4
+        tag = tags.get(txid) or {}
+        rows.append({
+            "id": txid,
+            "w": weight,
+            "r": round(fee_sat / vb, 2) if vb else 0,
+            "mark": "spam",
+            "shapes": tag.get("shapes") or [],
+        })
+    return rows
+
+
+def next_block(log_path: Path) -> dict:
+    """Transactions the node would put in the next block, for the bucket picture."""
+    key = Path(log_path).name
+    now = time.monotonic()
+    cached = _BLOCK.get(key)
+    if cached and now - cached[0] < 8 and not cached[1].get("error"):
+        return cached[1]
+    import sidecar
+    template: dict = {}
+    try:
+        node = sidecar.Node(_config_for_log(log_path))
+        template = {}
+        last_error = None
+        for rules in (["segwit", "blake2b"], ["segwit"]):
+            try:
+                template = node.call("getblocktemplate", [{"rules": rules}]) or {}
+                last_error = None
+                break
+            except Exception as exc:
+                last_error = exc
+        if last_error is not None:
+            raise last_error
+        rows, total = _block_rows(template.get("transactions") or [])
+        try:
+            cap = int(template.get("weightlimit") or 0)
+        except (TypeError, ValueError):
+            cap = 0
+        if cap <= 0:
+            cap = BLOCK_WEIGHT
+        source = "template"
+    except Exception:
+        try:
+            node = sidecar.Node(_config_for_log(log_path))
+            verbose = node.call("getrawmempool", [True]) or {}
+            if not isinstance(verbose, dict):
+                verbose = {}
+            rows, total = _rows_from_mempool(verbose)
+            source = "mempool"
+            cap = BLOCK_WEIGHT
+        except Exception as exc:
+            return {"error": str(exc), "txs": [], "blocked": [], "n": 0, "weight": 0, "cap": BLOCK_WEIGHT}
+    tags = tx_tags(log_path)
+    present = set()
+    for row in rows:
+        present.add(row["id"])
+        tag = tags.get(row["id"])
+        if not tag:
+            continue
+        row["mark"] = tag["kind"]
+        row["shapes"] = tag["shapes"]
+    if template:
+        _annotate_possible(rows, template.get("transactions") or [], _saved_rules(log_path))
+    blocked_ids = []
+    for txid, tag in reversed(list(tags.items())):
+        if tag.get("kind") != "spam" or txid in present:
+            continue
+        blocked_ids.append(txid)
+        if len(blocked_ids) >= 180:
+            break
+    try:
+        blocked = _blocked_rows(node, blocked_ids, tags)
+    except Exception:
+        blocked = []
+    view = {
+        "n": len(rows),
+        "weight": total,
+        "cap": cap,
+        "source": source,
+        "txs": rows,
+        "blocked": blocked,
+        "blocked_n": len(blocked),
+        "blocked_weight": sum(row["w"] for row in blocked),
+    }
+    _BLOCK[key] = (now, view)
+    return view
 
 
 def _mempool(log_path: Path) -> tuple[dict, dict]:
@@ -1108,9 +1381,29 @@ def explain_tx(
     else:
         decision, decided_by = "allow", None
         decision_why = None
+    slug_of = {}
+    for slug, rule in LIVE_RULE.items():
+        slug_of.setdefault(rule, slug)
+    whitelist_shapes = []
+    if tx_is_ark_whitelist(raw, rules, fee) and "ark-exit" not in whitelist_shapes:
+        whitelist_shapes.append("ark-exit")
+    if spam:
+        for slug, rule in LIVE_RULE.items():
+            if not str(rule).startswith("whitelist") or slug in whitelist_shapes:
+                continue
+            trial = dict(quiet)
+            trial[rule] = True
+            after = tx_reject_reason(raw, trial, **call)
+            if after != spam:
+                whitelist_shapes.append(slug)
+    for item in whitelists:
+        slug = slug_of.get(item["id"], item["id"])
+        if slug not in whitelist_shapes:
+            whitelist_shapes.append(slug)
     return {
         "shapes": shapes,
         "whitelists": whitelists,
+        "whitelist_shapes": whitelist_shapes,
         "spam_reason": spam,
         "decision": decision,
         "decided_by": decided_by,

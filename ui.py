@@ -282,6 +282,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/tail":
             self._json(200, tail_view(self.log_path))
             return
+        if self.path == "/api/block":
+            self._json(200, board.next_block(self.log_path))
+            return
         if self.path == "/api/version":
             self._json(200, version_view())
             return

@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: sift
 category: bitcoin
 name: Sift
-version: "0.1.8"
+version: "0.1.9"
 tagline: Mark mempool spam out of the block Knots builds
 description: >-
   Sift watches the mempool of the Bitcoin app you connect and marks spam so
@@ -33,6 +33,6 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 releaseNotes: >-
-  Show current bitcoin.conf reads that node's file. Umbrel mounts the Bitcoin data directory. A manual addnode peer stays. NODE FILTER (FlyTheElephant) starts on. Settings keep the opening guide.
+  The mempool count opens the next block. Squares are sized by weight and colored by fee. Spam kept out is a second block. A whitelist has a gold ring. Click a square for the txid.
 submitter: Maveth
 submission: https://github.com/Maveth/filter_sidecar
