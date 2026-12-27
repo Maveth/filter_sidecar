@@ -55,6 +55,7 @@
   .block-row canvas.spam { background: #2a1a12; border-color: #8a5a32; }
   .legend { width: 7.2rem; color: #9ab; font-size: 0.84rem; line-height: 1.35; }
   .legend h2 { font-size: 1rem; margin: 0 0 0.45rem; color: #eee; }
+  .legend .height { margin: 0 0 0.1rem; color: #eee; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
   .legend.spam h2 { color: #c4a574; }
   .legend p { margin: 0.28rem 0; }
   .swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; margin-right: 0.3rem; vertical-align: -1px; }
@@ -118,6 +119,7 @@
   <section id="block" hidden>
     <div class="block-row">
       <aside class="legend">
+        <p id="block-height" class="height"></p>
         <h2>Next block</h2>
         <p id="block-count">…</p>
         <p id="block-fill">…</p>
@@ -1218,6 +1220,8 @@ async function pullBlock() {
   const blockedWeight = ((data.blocked_weight || 0) / cap * 100).toFixed(0);
   const count = document.getElementById("block-count");
   const fill = document.getElementById("block-fill");
+  const height = document.getElementById("block-height");
+  if (height) height.textContent = data.height ? String(data.height) : "";
   if (count) count.textContent = `${data.n} tx`;
   if (fill) fill.textContent = `${weight}% of max weight`;
   const blockedCount = document.getElementById("blocked-count");

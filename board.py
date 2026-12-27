@@ -484,9 +484,9 @@ def load_node_policy(log_path: Path) -> dict:
     relay = btc_per_kvb_to_sat_vb(conf.get("minrelaytxfee"))
     mintx = btc_per_kvb_to_sat_vb(conf.get("blockmintxfee"))
     return {
-        "rejectparasites": _conf_on(conf.get("rejectparasites"), True),
-        "rejecttokens": _conf_on(conf.get("rejecttokens"), True),
-        "rejectdeadbranches": _conf_on(conf.get("rejectdeadbranches"), True),
+        "rejectparasites": _conf_on(conf.get("rejectparasites"), False),
+        "rejecttokens": _conf_on(conf.get("rejecttokens"), False),
+        "rejectdeadbranches": _conf_on(conf.get("rejectdeadbranches"), False),
         "dust_sat_vb": dust if conf.get("dustrelayfee") else None,
         "dust_line": _conf_line("dustrelayfee", conf),
         "relay_sat_vb": relay if conf.get("minrelaytxfee") else None,
@@ -1069,11 +1069,24 @@ def next_block(log_path: Path) -> dict:
         blocked = _blocked_rows(node, blocked_ids, tags)
     except Exception:
         blocked = []
+    height = None
+    raw_height = template.get("height") if isinstance(template, dict) else None
+    try:
+        if raw_height is not None:
+            height = int(raw_height)
+    except (TypeError, ValueError):
+        height = None
+    if not height:
+        try:
+            height = int(node.call("getblockcount", [])) + 1
+        except Exception:
+            height = None
     view = {
         "n": len(rows),
         "weight": total,
         "cap": cap,
         "source": source,
+        "height": height,
         "txs": rows,
         "blocked": blocked,
         "blocked_n": len(blocked),
@@ -1656,7 +1669,7 @@ def _control(row: dict, rules: dict, node: dict) -> tuple:
         return "none", False, None, None, None, None
     active = rule_is_on(rules, key)
     cover = LOCKED_BY_NODE.get(shape_id)
-    if cover and active and node.get(cover, True):
+    if cover and active and node.get(cover) is True:
         return "locked", True, None, None, None, None
     return "bool", active, None, None, None, None
 
@@ -1737,7 +1750,7 @@ def change_shape(rules: dict, shape_id: str, change: dict, node: dict) -> dict:
     if not isinstance(active, bool):
         raise ValueError("active must be true or false")
     cover = LOCKED_BY_NODE.get(shape_id)
-    if active is False and cover and rule_is_on(rules, key) and node.get(cover, True):
+    if active is False and cover and rule_is_on(rules, key) and node.get(cover) is True:
         raise ValueError("Knots already has this on. Sift cannot turn it off.")
     updated[key] = active
     return updated

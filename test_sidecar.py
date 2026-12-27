@@ -1141,6 +1141,27 @@ class NodeFilterTest(unittest.TestCase):
         self.assertNotIn(8, dropped)
         self.assertEqual(dropped, {4, 5, 6, 7})
 
+    def test_sha256_keeps_its_peers_and_two_blake(self):
+        peers = [
+            {"id": 1, "inbound": False, "conntime": 1, "subver": "/Satoshi:29.5.1/Knots:20260508/", "servicesnames": ["BLAKE2B"]},
+            {"id": 2, "inbound": True, "conntime": 2, "subver": "/Satoshi:29.5.1/Knots:20260508/", "servicesnames": ["BLAKE2B"]},
+            {"id": 3, "inbound": True, "conntime": 9, "subver": "/Satoshi:29.5.1/Knots:20260508/", "servicesnames": ["BLAKE2B"]},
+            {"id": 4, "inbound": True, "conntime": 4, "subver": "/Satoshi:32.1.0/KnotsSHA256:20261130/", "servicesnames": ["WITNESS"]},
+            {"id": 5, "inbound": False, "conntime": 5, "subver": "/Satoshi:32.1.0/", "servicesnames": []},
+            {"id": 6, "inbound": False, "connection_type": "manual", "conntime": 1, "subver": "/Satoshi:29.5.1/Knots:20260508/", "servicesnames": ["BLAKE2B"]},
+        ]
+        dropped = {peer["id"] for peer in sidecar.node_filter_drops(peers, blake=False)}
+        self.assertEqual(dropped, {3})
+        self.assertTrue(sidecar.chain_uses_blake2b({"difficulty_blake2b": 1}))
+        self.assertFalse(sidecar.chain_uses_blake2b({"chain": "main", "blocks": 930000}))
+
+    def test_unknown_chain_skips_the_filter(self):
+        class Dead:
+            def call(self, name, args):
+                raise RuntimeError("rpc down")
+
+        self.assertEqual(sidecar.apply_node_filter(Dead(), [{"id": 1}]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

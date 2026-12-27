@@ -48,11 +48,35 @@ def _satoshi_version(subver: str) -> tuple[int, int, int] | None:
     return tuple(int(part) for part in match.groups())
 
 
-def node_filter_drops(peers: list[dict], keep: int = _CORE_KEEP_COUNT) -> list[dict]:
-    """Peers to disconnect. Blake peers stay. Up to `keep` oldest inbound Core 32.1.0+ stay.
+def chain_uses_blake2b(info: dict) -> bool:
+    """True when this node's getblockchaininfo carries difficulty_blake2b.
 
-    The rule is the light form of FlyTheElephant's bitcoin-peer-manager. It does not ban.
+    A SHA-256 node does not have that field. Main and test both use the same check.
     """
+    return "difficulty_blake2b" in info
+
+
+def node_filter_drops(peers: list[dict], keep: int = _CORE_KEEP_COUNT, *, blake: bool = True) -> list[dict]:
+    """Peers to disconnect. The direction follows the chain. It does not ban.
+
+    On a BLAKE2b node, peers without the BLAKE2B bit are dropped. Up to `keep`
+    oldest inbound Core 32.1.0+ stay. On a SHA-256 node those peers stay, and
+    only `keep` BLAKE2B peers are accepted. Manual peers stay either way.
+    """
+    if not blake:
+        ranked = [
+            peer for peer in peers
+            if peer.get("connection_type") != "manual" and "BLAKE2B" in _service_text(peer)
+        ]
+        ranked.sort(key=lambda peer: (peer.get("conntime") or 0, peer.get("id") or 0))
+        spared = {peer.get("id") for peer in ranked[: max(0, keep)] if isinstance(peer.get("id"), int)}
+        return [
+            peer for peer in peers
+            if isinstance(peer.get("id"), int)
+            and peer.get("connection_type") != "manual"
+            and "BLAKE2B" in _service_text(peer)
+            and peer.get("id") not in spared
+        ]
     ranked = []
     for peer in peers:
         if "BLAKE2B" in _service_text(peer) or peer.get("connection_type") == "manual":
@@ -74,8 +98,16 @@ def node_filter_drops(peers: list[dict], keep: int = _CORE_KEEP_COUNT) -> list[d
 
 
 def apply_node_filter(node: Node, peers: list[dict]) -> int:
+    try:
+        info = node.call("getblockchaininfo", [])
+    except Exception as exc:
+        print(f"node filter skipped: {exc}", flush=True)
+        return 0
+    if not isinstance(info, dict):
+        print("node filter skipped: chain unknown", flush=True)
+        return 0
     dropped = 0
-    for peer in node_filter_drops(peers):
+    for peer in node_filter_drops(peers, blake=chain_uses_blake2b(info)):
         peer_id = peer["id"]
         try:
             node.call("disconnectnode", ["", peer_id])

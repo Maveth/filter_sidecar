@@ -210,6 +210,10 @@ class ShapeCardTest(unittest.TestCase):
         loose = dict(node, rejectparasites=False)
         opened = {row.get("slug") or row["id"]: row for row in board.spam_cards(shapes, rules, loose)}
         self.assertEqual(opened["cat21"]["control"], "bool")
+        missing = {key: value for key, value in node.items() if key != "rejectparasites"}
+        absent = {row.get("slug") or row["id"]: row for row in board.spam_cards(shapes, rules, missing)}
+        self.assertEqual(absent["cat21"]["control"], "bool")
+        self.assertTrue(absent["cat21"]["test"])
         self.assertFalse(rows["cat21"]["test"])
         self.assertEqual(rows["cat21"]["control"], "locked")
         self.assertTrue(rows["dust-output"]["test"])
@@ -474,6 +478,18 @@ class NodeConfTest(unittest.TestCase):
             self.assertEqual(board.current_node_conf(root / "other.log"), "")
             found = board.node_conf_path(root / "other.log", root / "map.json")
             self.assertEqual(found, conf)
+
+    def test_a_missing_knots_switch_is_not_on(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            conf = root / "bitcoin.conf"
+            conf.write_text("datacarrier=1\n")
+            (root / "config.json").write_text(json.dumps({"bitcoin_conf": str(conf)}))
+            (root / "page.log").write_text("")
+            policy = board.load_node_policy(root / "page.log")
+            self.assertFalse(policy["rejectparasites"])
+            self.assertFalse(policy["rejectdeadbranches"])
+            self.assertFalse(policy["rejecttokens"])
 
     def test_missing_file_is_not_an_empty_policy(self):
         with TemporaryDirectory() as tmp:
