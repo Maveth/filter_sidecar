@@ -30,6 +30,7 @@ export const runtimeConfig = FileHelper.json(
   z.object({
     rpc_url: z.string(),
     cookie_file: z.string(),
+    bitcoin_conf: z.string().optional(),
     rpc_user: z.string().optional(),
     rpc_password: z.string().optional(),
     rules_file: z.string(),

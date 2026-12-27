@@ -1132,11 +1132,13 @@ class NodeFilterTest(unittest.TestCase):
             {"id": 5, "inbound": True, "conntime": 5, "subver": "/Satoshi:31.1.0/", "servicesnames": ["WITNESS"]},
             {"id": 6, "inbound": True, "conntime": 6, "subver": "/bitcoinj:0.17/", "servicesnames": []},
             {"id": 7, "inbound": False, "conntime": 7, "subver": "/Satoshi:32.1.0/", "servicesnames": []},
+            {"id": 8, "inbound": False, "connection_type": "manual", "conntime": 8, "subver": "/Satoshi:32.1.0/KnotsSHA256:20261130/", "servicesnames": []},
         ]
         dropped = {peer["id"] for peer in sidecar.node_filter_drops(peers)}
         self.assertNotIn(1, dropped)
         self.assertNotIn(2, dropped)
         self.assertNotIn(3, dropped)
+        self.assertNotIn(8, dropped)
         self.assertEqual(dropped, {4, 5, 6, 7})
 
 

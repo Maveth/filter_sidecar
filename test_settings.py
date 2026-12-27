@@ -398,5 +398,69 @@ class PageTest(unittest.TestCase):
                 server.server_close()
 
 
+class NodeFilterDefaultTest(unittest.TestCase):
+    def test_node_filter_starts_on(self):
+        import os
+        with TemporaryDirectory() as tmp:
+            previous = os.environ.get("SIFT_DIR")
+            os.environ["SIFT_DIR"] = tmp
+            try:
+                self.assertTrue(board.read_local()["node_filter"])
+                (Path(tmp) / "sift-local.json").write_text('{"node_filter": false}\n')
+                self.assertFalse(board.read_local()["node_filter"])
+            finally:
+                if previous is None:
+                    os.environ.pop("SIFT_DIR", None)
+                else:
+                    os.environ["SIFT_DIR"] = previous
+
+
+class NodeConfTest(unittest.TestCase):
+    def test_reads_the_conf_beside_the_cookie(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            datadir = root / "knots"
+            datadir.mkdir()
+            (datadir / ".cookie").write_text("secret")
+            (datadir / "bitcoin.conf").write_text(
+                "rpcpassword=hidden\nrejecttokens=1\ndustrelayfee=0.00003000\n"
+            )
+            (root / "config.json").write_text(json.dumps({"cookie_file": str(datadir / ".cookie")}))
+            (root / "page.log").write_text("")
+            view = board.node_conf_view(root / "page.log")
+            self.assertTrue(view["found"])
+            self.assertEqual(view["text"], "dustrelayfee=0.00003000\nrejecttokens=1")
+            self.assertNotIn("hidden", view["text"])
+
+    def test_named_conf_is_the_node_file(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            conf = root / "bitcoin.conf"
+            conf.write_text("rejecttokens=1\n")
+            (root / "config.json").write_text(json.dumps({"cookie_file": "", "bitcoin_conf": str(conf)}))
+            view = board.node_conf_view(root / "sidecar.log")
+            self.assertEqual(view["text"], "rejecttokens=1")
+
+    def test_map_is_only_a_fallback(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            conf = root / "bitcoin.conf"
+            conf.write_text("datacarrier=0\n")
+            (root / "map.json").write_text(json.dumps({"other.log": str(conf)}))
+            (root / "other.log").write_text("")
+            self.assertEqual(board.current_node_conf(root / "other.log"), "")
+            found = board.node_conf_path(root / "other.log", root / "map.json")
+            self.assertEqual(found, conf)
+
+    def test_missing_file_is_not_an_empty_policy(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "config.json").write_text("{}")
+            (root / "alone.log").write_text("")
+            view = board.node_conf_view(root / "alone.log")
+            self.assertFalse(view["found"])
+            self.assertEqual(view["text"], "")
+
+
 if __name__ == "__main__":
     unittest.main()

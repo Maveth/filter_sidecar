@@ -117,19 +117,55 @@ CONF_KEY = {
     "min-fee": "blockmintxfee",
 }
 
-def node_conf_path(log_path: Path) -> Path | None:
-    """Conf path from the local node-paths.json. Absent file means no conf is read."""
-    table_path = Path(__file__).resolve().parent / "node-paths.json"
+def _existing_conf(raw: object) -> Path | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    path = Path(raw.strip())
+    return path if path.is_file() else None
+
+
+def _conf_from_config(path: Path) -> Path | None:
+    """The node's own bitcoin.conf, beside its cookie or named in config.json."""
     try:
-        table = json.loads(table_path.read_text())
+        data = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    named = _existing_conf(data.get("bitcoin_conf"))
+    if named is not None:
+        return named
+    cookie = data.get("cookie_file")
+    if not isinstance(cookie, str) or not cookie.strip():
+        return None
+    return _existing_conf(str(Path(cookie.strip()).parent / "bitcoin.conf"))
+
+
+def _conf_from_map(log_path: Path, map_path: Path) -> Path | None:
+    try:
+        table = json.loads(map_path.read_text())
     except (OSError, json.JSONDecodeError):
         return None
     if not isinstance(table, dict):
         return None
-    raw = table.get(Path(log_path).name)
-    if not isinstance(raw, str) or not raw.strip():
-        return None
-    return Path(raw)
+    return _existing_conf(table.get(Path(log_path).name))
+
+
+def node_conf_path(log_path: Path, map_path: Path | None = None) -> Path | None:
+    """Path of the bitcoin.conf for the node this page watches.
+
+    The file next to the RPC cookie is the node's own conf. bitcoin_conf in
+    config.json is that same file when the cookie is not on this machine.
+    node-paths.json is only a fallback for a datadir laid out some other way.
+    """
+    named = _existing_conf(os.environ.get("SIFT_BITCOIN_CONF"))
+    if named is not None:
+        return named
+    found = _conf_from_config(log_path.with_name("config.json"))
+    if found is not None:
+        return found
+    table = map_path if map_path is not None else Path(__file__).resolve().parent / "node-paths.json"
+    return _conf_from_map(log_path, table)
 CONF_LINES = (
     "dustrelayfee",
     "minrelaytxfee",
@@ -461,13 +497,23 @@ def load_node_policy(log_path: Path) -> dict:
     }
 
 
-def current_node_conf(log_path: Path) -> str:
-    """Policy lines from this node's bitcoin.conf. Passwords are not included."""
+def node_conf_view(log_path: Path) -> dict:
+    """Policy lines from this node's bitcoin.conf. Passwords are not included.
+
+    found is false when this machine has no conf file for the node. An empty
+    text with found true means the file is there and sets none of the watched keys.
+    """
     path = node_conf_path(log_path)
     if path is None:
-        return ""
+        return {"text": "", "found": False}
     conf = _read_conf(path)
-    return "\n".join(f"{key}={conf[key]}" for key in CONF_LINES if key in conf)
+    text = "\n".join(f"{key}={conf[key]}" for key in CONF_LINES if key in conf)
+    return {"text": text, "found": True}
+
+
+def current_node_conf(log_path: Path) -> str:
+    """Policy lines from this node's bitcoin.conf. Passwords are not included."""
+    return str(node_conf_view(log_path)["text"])
 
 
 def _conf_line(key: str, conf: dict) -> str:
@@ -1628,7 +1674,7 @@ def read_local() -> dict:
         "import_received": False,
         "port_offset": 4,
         "whitelist_delta_sats": 1000,
-        "node_filter": False,
+        "node_filter": True,
     }
     defaults.update(published_from_config())
     path = _base() / "sift-local.json"

@@ -1,10 +1,10 @@
 import { VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '#sift:0.1.7:0',
+  version: '#sift:0.1.8:0',
   releaseNotes: {
     en_US:
-      'NODE FILTER (FlyTheElephant) can disconnect peers that do not advertise BLAKE2B. Up to 2 inbound peers at Satoshi 32.1.0 or newer stay. The checkbox is off until the box turns it on.',
+      'Show current bitcoin.conf reads that node\'s file. On StartOS it is /mnt/knots/bitcoin.conf. Umbrel mounts the Bitcoin data directory. A manual addnode peer stays. NODE FILTER (FlyTheElephant) starts on. Settings keep the opening guide.',
   },
   migrations: {
     up: async () => {},

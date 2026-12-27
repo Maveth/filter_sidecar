@@ -29,6 +29,9 @@ cfg = {
     "fee_delta_sats": -1000000000000000,
     "dry_run": os.environ.get("SIFT_DRY_RUN", "").strip().lower() in {"1", "true", "yes", "on"},
 }
+conf = Path("/bitcoin/bitcoin.conf")
+if conf.is_file():
+    cfg["bitcoin_conf"] = str(conf)
 path = data / "config.json"
 path.write_text(json.dumps(cfg, indent=2) + "\n")
 os.chmod(path, 0o600)

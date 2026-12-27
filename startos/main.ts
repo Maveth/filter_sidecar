@@ -55,6 +55,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   await runtimeConfig.write(effects, {
     rpc_url: upstreamFrom(settings, discovered),
     cookie_file: id === 'external' ? '' : `${knotsMount}/.cookie`,
+    bitcoin_conf: id === 'external' ? '' : `${knotsMount}/bitcoin.conf`,
     ...(id === 'external' ? { rpc_user: settings.rpcUser, rpc_password: settings.rpcPassword } : {}),
     rules_file: `${dataDir}/rules.json`,
     shapes_file: `${installDir}/shapes.json`,

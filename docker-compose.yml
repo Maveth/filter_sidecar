@@ -15,6 +15,7 @@ services:
     command: ["/opt/sift/start-umbrel.sh", "page"]
     volumes:
       - ${APP_DATA_DIR}/data:/data
+      - ${APP_BITCOIN_DATA_DIR}:/bitcoin:ro
     environment:
       APP_BITCOIN_NODE_IP: ${APP_BITCOIN_NODE_IP}
       APP_BITCOIN_RPC_PORT: ${APP_BITCOIN_RPC_PORT}
@@ -34,6 +35,7 @@ services:
     command: ["/opt/sift/start-umbrel.sh", "sidecar"]
     volumes:
       - ${APP_DATA_DIR}/data:/data
+      - ${APP_BITCOIN_DATA_DIR}:/bitcoin:ro
     ports:
       - "8337:8337"
     environment:

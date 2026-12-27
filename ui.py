@@ -219,11 +219,13 @@ def tail_view(log_path: Path) -> dict:
             + ", ".join(str(item) for item in whitelist)
         )
     from datetime import datetime, timezone
+    node_conf = board.node_conf_view(log_path)
     return {
         "when": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "log": last_lines(log_path, 15),
         "inbox": "\n".join(summary),
-        "node_conf": board.current_node_conf(log_path),
+        "node_conf": node_conf["text"],
+        "node_conf_found": node_conf["found"],
     }
 
 

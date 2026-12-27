@@ -55,7 +55,7 @@ def node_filter_drops(peers: list[dict], keep: int = _CORE_KEEP_COUNT) -> list[d
     """
     ranked = []
     for peer in peers:
-        if "BLAKE2B" in _service_text(peer):
+        if "BLAKE2B" in _service_text(peer) or peer.get("connection_type") == "manual":
             continue
         version = _satoshi_version(str(peer.get("subver") or ""))
         if peer.get("inbound") and version is not None and version >= _CORE_KEEP:
@@ -64,7 +64,7 @@ def node_filter_drops(peers: list[dict], keep: int = _CORE_KEEP_COUNT) -> list[d
     spared = {peer.get("id") for peer in ranked[: max(0, keep)] if isinstance(peer.get("id"), int)}
     drops = []
     for peer in peers:
-        if "BLAKE2B" in _service_text(peer):
+        if "BLAKE2B" in _service_text(peer) or peer.get("connection_type") == "manual":
             continue
         if peer.get("id") in spared:
             continue
@@ -819,13 +819,13 @@ def main() -> int:
                 targets = [address for address in configured if not directory._banned(address)]
                 targets.extend(address for address in read_manual() if not directory._banned(address))
                 peers: list[dict] = []
-                if local.get("search_port_plus_2", True) or local.get("node_filter") is True:
+                if local.get("search_port_plus_2", True) or local.get("node_filter", True) is True:
                     try:
                         peers = node.call("getpeerinfo", []) or []
                     except Exception as exc:
                         print(f"peer list failed: {exc}", flush=True)
                         peers = []
-                if local.get("node_filter") is True and peers:
+                if local.get("node_filter", True) is True and peers:
                     apply_node_filter(node, peers)
                 if local.get("search_port_plus_2", True):
                     found = outbound_sidecar_addrs(peers, local.get("port_offset", 4))

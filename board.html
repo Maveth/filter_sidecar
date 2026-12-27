@@ -11,8 +11,14 @@
   header { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 0.8rem 1.2rem 0.2rem; }
   #gear { background: transparent; color: #cde; border: 1px solid #456; border-radius: 8px; padding: 0.25rem 0.4rem; line-height: 0; cursor: pointer; }
   #gear.on { background: #243; color: #beb; }
-  #settings label { display: block; margin: 0.45rem 0; }
+  #settings label { display: block; margin: 0.55rem 0 0.1rem; }
+  #settings fieldset { border: 1px solid #2c3238; border-radius: 8px; margin: 0.75rem 0; padding: 0.45rem 0.85rem 0.7rem; }
+  #settings legend { padding: 0 0.3rem; color: #cde; }
+  #settings .hint { display: block; color: #8aa; font-size: 0.85rem; margin: 0.1rem 0 0.25rem; }
   #settings .stack { display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem; }
+  #settings .guide h2 { font-size: 1.05rem; margin: 0.9rem 0 0.3rem; }
+  #settings .guide p, #settings .guide li { margin: 0.3rem 0; }
+  #settings .guide ol { margin: 0.15rem 0 0.4rem; padding-left: 1.2rem; }
   #settings pre { max-height: 9rem; }
   h1 { font-size: 2rem; margin: 0; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
   h1 .mark { color: #9ad; flex: none; }
@@ -122,36 +128,66 @@
   <section id="settings" hidden>
     <form id="local">
       <h2>This sidecar</h2>
-      <label>Name <input name="name" maxlength="40" placeholder="local"></label>
-      <label>Published address <input name="publish_host" placeholder="203.0.113.9"> port <input name="publish_port" type="number" min="1" max="65535" placeholder="8337"></label>
-      <p class="note">Other sidecars dial this name and address. 0.0.0.0 and 127.0.0.1 are not shared, so a peer that connects in cannot be dialed back.</p>
-      <label>Whitelist mining priority <input name="whitelist_delta_sats" type="number" min="0" max="1000000000" value="1000"> sats. Added on this node when a whitelist transaction is scanned. A dust anchor cannot take the priority itself, so it is added to the child. It is not relayed.</label>
-      <label><input type="checkbox" name="search_port_plus_2"> Search Bitcoin peers</label>
-      <label>Port added <input name="port_offset" type="number" min="1" max="100" value="4"> The base is the peer port plus this. 4 dials 8337 when the peer is on 8333.</label>
-      <label><input type="checkbox" name="accept_packages"> Accept signed whitelist packages from peers</label>
-      <label><input type="checkbox" name="import_received"> Import shapes a peer sends. They stay off until you turn the row on.</label>
-      <label><input type="checkbox" name="node_filter"> NODE FILTER (FlyTheElephant)</label>
-      <p class="note">From FlyTheElephant's bitcoin-peer-manager. On the existing peer check, peers that advertise BLAKE2B stay. Up to 2 inbound peers at Satoshi 32.1.0 or newer stay, for cross-chain relay. The rest are disconnected. They are not banned, so they can connect again. Off unless this box turns it on.</p>
+      <fieldset>
+        <legend>Name and address</legend>
+        <label>Name <input name="name" maxlength="40" placeholder="local" title="The name other sidecars see."></label>
+        <label>Published address <input name="publish_host" placeholder="203.0.113.9" title="A host another sidecar can dial. 0.0.0.0 and 127.0.0.1 are not shared."> port <input name="publish_port" type="number" min="1" max="65535" placeholder="8337" title="The port other sidecars dial. 8337 is the usual sidecar port."></label>
+        <span class="hint">Other sidecars dial this name and address. A peer that connects in with 0.0.0.0 cannot be dialed back.</span>
+      </fieldset>
+      <fieldset>
+        <legend>Whitelist</legend>
+        <label>Mining priority <input name="whitelist_delta_sats" type="number" min="0" max="1000000000" value="1000" title="Sats added on this node when a whitelist transaction is scanned. A dust anchor cannot hold it, so it is added to the child. It is not relayed."> sats</label>
+        <span class="hint">Added on this node only. A dust anchor passes it to the child.</span>
+      </fieldset>
+      <fieldset>
+        <legend>Peers</legend>
+        <label><input type="checkbox" name="search_port_plus_2" title="Look at this node's outbound Bitcoin peers and dial a sidecar on the peer port plus the number below."> Search Bitcoin peers</label>
+        <label>Port added <input name="port_offset" type="number" min="1" max="100" value="4" title="Added to the Bitcoin peer port. 4 dials 8337 when the peer is on 8333."></label>
+        <span class="hint">4 dials 8337 when the Bitcoin peer is on 8333.</span>
+        <label><input type="checkbox" name="accept_packages" title="Keep a signed whitelist package a peer sends."> Accept signed whitelist packages from peers</label>
+        <label><input type="checkbox" name="import_received" title="A shape a peer sends is added here and stays off until you turn its row on."> Import shapes a peer sends</label>
+        <span class="hint">Imported shapes stay off until you turn the row on.</span>
+      </fieldset>
+      <fieldset>
+        <legend>Node</legend>
+        <label><input type="checkbox" name="node_filter" title="From FlyTheElephant's bitcoin-peer-manager. BLAKE2B peers stay. A manual addnode stays. Up to 2 inbound peers at Satoshi 32.1.0 or newer stay for cross-chain relay. The rest are disconnected and not banned, so they can connect again. On unless this box turns it off."> NODE FILTER (FlyTheElephant)</label>
+        <span class="hint">Keeps BLAKE2B peers, manual addnode peers, and up to 2 inbound Satoshi 32.1.0 peers. Disconnects the rest. On until you turn it off.</span>
+      </fieldset>
       <p id="reach-warn" class="err"></p>
       <p><button type="submit">Save</button></p>
     </form>
     <div class="stack">
-      <h2>Your shape</h2>
-      <textarea id="own-shape" rows="5" placeholder='{"id":"my-shape","kind":"spam","title":"My shape","schema":{}}'></textarea>
-      <p><button type="button" id="import-shape">Import</button> <button type="button" id="pr-shape">Pull request</button></p>
-      <p class="note">An imported shape stays on this node. It is not offered to peers. Pull request writes shapes/&lt;id&gt;.json for the public repo.</p>
+      <h2>Files</h2>
+      <label for="own-shape">Your shape</label>
+      <textarea id="own-shape" rows="5" placeholder='{"id":"my-shape","kind":"spam","title":"My shape","schema":{}}' title="An imported shape stays on this node and is not offered to peers."></textarea>
+      <p><button type="button" id="import-shape" title="Store this shape on this node only.">Import</button> <button type="button" id="pr-shape" title="Write shapes/id.json for the public repo.">Pull request</button></p>
+      <span class="hint">Import stays on this node. Pull request writes the shape file for the public repo.</span>
       <pre id="own-result" hidden></pre>
-      <button type="button" id="shapes-btn">Download shapes</button>
+      <button type="button" id="shapes-btn" title="Download catalog shapes this node does not have yet.">Download shapes</button>
       <pre id="shapes-result" hidden></pre>
-      <button type="button" id="node-conf-btn">Show current bitcoin.conf</button>
+      <button type="button" id="node-conf-btn" title="Policy lines from this node's bitcoin.conf. Sift does not write that file.">Show current bitcoin.conf</button>
       <pre id="node-conf" hidden></pre>
-      <button type="button" id="conf-btn">Sample from settings</button>
+      <button type="button" id="conf-btn" title="A sample built from these switches. It does not change the node.">Sample from settings</button>
       <pre id="conf" hidden></pre>
       <p id="conf-save" hidden><button type="button" id="download-conf">Download</button> <span class="note">Optional. Replacing bitcoin.conf with this file makes these the node's defaults. Sift does not write that file.</span></p>
     </div>
-    <h2>Check one transaction</h2>
-    <p class="note">The same call as the main page. It stays here if that page later shows the mempool.</p>
-    <pre id="explain-curl-settings"></pre>
+    <div class="guide">
+      <h2>How this works</h2>
+      <p>Sift watches this node's mempool. A transaction that matches a spam row gets a mining priority so low that the node leaves it out of the block it builds. The transaction stays in the mempool, and other nodes can still relay it. A whitelist row leaves that shape unmarked, and a package can be sent to another sidecar when the row is on and this node marked the transaction.</p>
+      <h2>The cards</h2>
+      <p><b>TX in mempool</b> is the first number, and the red number is how many are marked out of the next block. <b>Spam txs recently blocked</b> opens those marks. <b>Peer in/out</b> is who dialed this sidecar, then who it dials. <b>Spam shapes</b> and <b>Whitelist</b> are the catalog, then the node's own rules, then how many Sift has on. <b>Whitelist packages relayed</b> is packages received, then packages sent. A row stays after the transactions confirm.</p>
+      <h2>Getting started</h2>
+      <ol>
+        <li>Set the name, and a published address and port that another sidecar can dial.</li>
+        <li>Open Spam shapes or Whitelist. On marks or saves. Off does nothing. Test looks at this mempool and does not change the node.</li>
+        <li>Open Peers. Add a sidecar as host:port, or search.</li>
+        <li>A whitelist package goes out only when that row is on and this scan marked the transaction. A package that only arrived from a peer is not passed on.</li>
+      </ol>
+      <p class="hint">The gear can show a sample bitcoin.conf. Sift does not write that file and does not restart the node.</p>
+      <h2>Check one transaction</h2>
+      <p class="hint">Ask what the current rules would do with one txid. The call does not mark it. Replace <code>TXID</code>. The address is the one this page was opened on.</p>
+      <pre id="explain-curl-settings"></pre>
+    </div>
     <h2>Log <button type="button" id="refresh-tail">Refresh</button></h2>
     <pre id="log-tail">Loading</pre>
     <h2>Inbox</h2>
@@ -283,6 +319,7 @@ document.getElementById("local").addEventListener("submit", async (event) => {
   form.name.value = saved.name || "";
   form.publish_host.value = saved.publish_host || "";
   form.publish_port.value = saved.publish_port || "";
+  form.whitelist_delta_sats.value = Number.isFinite(Number(saved.whitelist_delta_sats)) ? saved.whitelist_delta_sats : 1000;
   showReach(saved);
   document.getElementById("set-status").textContent = saved.reach_note ? "Saved. Other sidecars still cannot find this box." : "Saved.";
 });
@@ -387,7 +424,13 @@ document.getElementById("node-conf-btn").addEventListener("click", () => {
   toggleBox("node-conf-btn", "node-conf", async (box) => {
     const tail = await fetch("/api/tail").then((response) => response.json());
     box.hidden = false;
-    box.textContent = tail.node_conf || "No policy lines in this node's bitcoin.conf.";
+    if (tail.node_conf) {
+      box.textContent = tail.node_conf;
+    } else if (tail.node_conf_found) {
+      box.textContent = "No policy lines in this node's bitcoin.conf.";
+    } else {
+      box.textContent = "This machine does not have this node's bitcoin.conf.";
+    }
   });
 });
 

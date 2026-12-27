@@ -34,7 +34,7 @@ Put the node login only in `config.json`. That file is not committed. `config.js
 
 ## Node filter
 
-The settings checkbox NODE FILTER (FlyTheElephant) is the light form of [FlyTheElephant's bitcoin-peer-manager](https://github.com/FlyTheElephant1/bitcoin-peer-manager). There is no peer database. On the sidecar's existing peer check, a peer that advertises `BLAKE2B` stays. Up to two inbound peers whose user agent is `/Satoshi:32.1.0/` or newer stay, so a SHA256 Core peer can still relay across chains. The rest are disconnected with `disconnectnode`. They are not banned. The checkbox is off until this box turns it on.
+The settings checkbox NODE FILTER (FlyTheElephant) is the light form of [FlyTheElephant's bitcoin-peer-manager](https://github.com/FlyTheElephant1/bitcoin-peer-manager). There is no peer database. On the sidecar's existing peer check, a peer that advertises `BLAKE2B` stays. Up to two inbound peers whose user agent is `/Satoshi:32.1.0/` or newer stay, so a SHA256 Core peer can still relay across chains. A manual addnode peer stays. The rest are disconnected with `disconnectnode`. They are not banned. The checkbox is on until this box turns it off.
 
 ## Check one transaction
 
@@ -58,7 +58,7 @@ python3 ui.py rules.json
 
 Opens `http://127.0.0.1:8093/`. The arguments after the rules file are the port, the log file, and an optional bind address. The page lists the catalog, the peers, and the gear for settings, the log, and the inbox. It does not write `bitcoin.conf` and it does not restart the node.
 
-To show this node's policy lines, add `node-paths.json` next to the program. The key is the log file name and the value is the conf path. Only the policy lines in that file are read. An RPC line in the conf is not shown.
+Show current bitcoin.conf reads that node's own file. It is the `bitcoin.conf` next to the RPC cookie, or `bitcoin_conf` in `config.json` when Umbrel mounts the node data at `/bitcoin`. Only the policy lines in the file are shown. An RPC password is not shown. A line the file does not set is not filled in from a Knots default. `node-paths.json` is only a fallback when the conf is not beside the cookie.
 
 ## Peers
 
