@@ -37,12 +37,12 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.11_0
-          name: 'Sift StartOS #sift:0.1.11:0'
+          tag_name: sift_0.1.12_0
+          name: 'Sift StartOS #sift:0.1.12:0'
           body: |
-            NODE FILTER runs on its own about every 15 seconds, even when listen is empty.
-            It does not open the peer directory port.
-            The chain check and the same peer exemptions stay.
+            Package-paid no longer adds a flat 1000 sats to a clean low-fee parent. It only removes a spam mark.
+            Fan-out can require each kept output to be under a sat line. Zero leaves the value unchecked.
+            The dust-spray output count slider goes to 200.
             The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
           overwrite_files: false

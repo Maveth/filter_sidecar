@@ -84,6 +84,12 @@ RULE_FIELDS = (
         "help": "Mark only when the input count is this number or less.",
     },
     {
+        "key": "fanout_output_sat_max",
+        "type": "int",
+        "label": "Fan-out sats per output",
+        "help": "Optional. When set above zero, mark only if every kept output is under this many sats. Zero leaves the value unchecked.",
+    },
+    {
         "key": "rejectdustspray",
         "type": "bool",
         "label": "Dust spray",

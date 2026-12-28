@@ -220,9 +220,10 @@ SLIDERS = {
     "fan-out": (
         {"key": "fanout_outputs_min", "label": "Kept outputs", "min": 2, "max": 80, "step": 1, "default": 25},
         {"key": "fanout_inputs_max", "label": "Inputs at most", "min": 1, "max": 8, "step": 1, "default": 2},
+        {"key": "fanout_output_sat_max", "label": "Each output under", "min": 0, "max": 100000000, "step": 1, "default": 0},
     ),
     "dust-spray": (
-        {"key": "dustspray_count_min", "label": "Outputs under the line", "min": 2, "max": 80, "step": 1, "default": 10},
+        {"key": "dustspray_count_min", "label": "Outputs under the line", "min": 2, "max": 200, "step": 1, "default": 10},
         {"key": "dustspray_sat_max", "label": "Under this many sats", "min": 1, "max": 10000, "step": 1, "default": 1000},
     ),
     "opreturn-stack": (

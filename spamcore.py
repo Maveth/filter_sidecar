@@ -1584,8 +1584,13 @@ def tx_reject_reason(
             need = flags.get("fanout_outputs_min")
             cap = flags.get("fanout_inputs_max")
             if isinstance(need, int) and need > 0 and isinstance(cap, int) and cap > 0:
-                kept = sum(1 for _value, script in outputs if not script or script[:1] != b"\x6a")
-                if vin <= cap and kept >= need and not _is_consolidation(vin, outputs, flags):
+                kept_outputs = [(value, script) for value, script in outputs if not script or script[:1] != b"\x6a"]
+                kept = len(kept_outputs)
+                sat_max = flags.get("fanout_output_sat_max")
+                small_enough = True
+                if isinstance(sat_max, int) and not isinstance(sat_max, bool) and sat_max > 0:
+                    small_enough = all(value < sat_max for value, _script in kept_outputs)
+                if vin <= cap and kept >= need and small_enough and not _is_consolidation(vin, outputs, flags):
                     return "fanout"
         # Many outputs under a sat line. A zero output is an anchor, not spray.
         if flags.get("rejectdustspray"):

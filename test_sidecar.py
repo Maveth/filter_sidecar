@@ -271,6 +271,9 @@ class RulesTest(unittest.TestCase):
         self.assertIsNone(tx_reject_reason(_pay_many(25, inputs=3), flags))
         self.assertIsNone(tx_reject_reason(_pay_many(24, opreturns=10), flags))
         self.assertIsNone(tx_reject_reason(_pay_many(25), {"rejectfanout": False, "fanout_outputs_min": 25, "fanout_inputs_max": 2}))
+        wide = {"rejectfanout": True, "fanout_outputs_min": 25, "fanout_inputs_max": 2, "fanout_output_sat_max": 1_000_000}
+        self.assertEqual(tx_reject_reason(_pay_many(25, value=1_000_000), wide), None)
+        self.assertEqual(tx_reject_reason(_pay_many(25, value=999), wide), "fanout")
 
     def test_dust_spray_counts_outputs_under_the_line(self):
         flags = {"rejectdustspray": True, "dustspray_count_min": 10, "dustspray_sat_max": 1000}
@@ -657,7 +660,8 @@ class RulesTest(unittest.TestCase):
         )
         boosts = [params for method, params in calls if method == "prioritisetransaction"]
         self.assertEqual(paid, [(clean.hex(), clean_id)])
-        self.assertIn([clean_id, 0, 1000], boosts)
+        self.assertNotIn([clean_id, 0, 1000], boosts)
+        self.assertFalse(any(params[0] == clean_id for params in boosts))
         self.assertNotIn([spam_id, 0, 1000], boosts)
         self.assertNotIn([mixed_id, 0, 1000], boosts)
         self.assertIn([spam_id, 0, sidecar.DEFAULT_DELTA], boosts)
@@ -702,7 +706,7 @@ class RulesTest(unittest.TestCase):
             None, [], None, 1000,
         )
         boosts = [params for method, params in calls if method == "prioritisetransaction" and params[0] == clean_id]
-        self.assertEqual(boosts, [[clean_id, 0, -sidecar.DEFAULT_DELTA + 1000]])
+        self.assertEqual(boosts, [[clean_id, 0, -sidecar.DEFAULT_DELTA]])
 
     def test_a_received_ark_set_is_inserted_parent_then_child(self):
         class Fake:

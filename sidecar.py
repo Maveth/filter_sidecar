@@ -440,10 +440,11 @@ def whitelist_priority_add(have: int, want: int, spam_delta: int) -> int:
 
     A spam mark is a large negative, and the same mark can have been added more
     than once. The whole of that negative is removed, then the priority lands on
-    want. A transaction with no spam mark only needs the top-up. The node's small
-    dust penalty is not this mark, and it is not part of the priority delta.
+    want. A transaction with no spam mark only needs the top-up. want of 0 clears
+    a spam mark and adds nothing else. The node's small dust penalty is not this
+    mark, and it is not part of the priority delta.
     """
-    if want <= 0:
+    if want < 0:
         return 0
     if spam_delta < 0 and have <= spam_delta // 2:
         return -have + want
@@ -479,7 +480,7 @@ def boost_whitelist(node: Node, txids: set[str], boosted: set[str], dry_run: boo
     """
     cleared: set[str] = set()
     pending = {txid for txid in txids if txid not in boosted}
-    if want <= 0 or not pending:
+    if want < 0 or not pending:
         return cleared
     try:
         current = node.call("getprioritisedtransactions", []) or {}
@@ -712,10 +713,15 @@ def scan(
         paid_ids.add(txid)
     if paid is not None:
         paid[:] = kept_paid
-    lift = {txid for txid in (protected | one_ids | two_ids | paid_ids) if txid in live and txid not in want}
+    # A real whitelist still gets the flat priority. Package-paid only removes a
+    # spam mark. A clean low-fee parent is left to the node's own package rate.
+    white = {txid for txid in (protected | one_ids | two_ids) if txid in live and txid not in want}
+    paid_only = {txid for txid in paid_ids if txid in live and txid not in want and txid not in white}
+    lift = white | paid_only
     for gone in [txid for txid in list(boosted) if txid not in live or txid not in lift]:
         boosted.discard(gone)
-    cleared = boost_whitelist(node, lift, boosted, dry_run, whitelist_delta, delta)
+    cleared = boost_whitelist(node, white, boosted, dry_run, whitelist_delta, delta)
+    cleared |= boost_whitelist(node, paid_only, boosted, dry_run, 0, delta)
     for txid in cleared:
         marked.pop(txid, None)
     for txid, reason in want.items():
