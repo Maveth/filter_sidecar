@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: sift
 category: bitcoin
 name: Sift
-version: "0.1.12"
+version: "0.1.13"
 tagline: Mark mempool spam out of the block Knots builds
 description: >-
   Sift watches the mempool of the Bitcoin app you connect and marks spam so
@@ -33,6 +33,6 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 releaseNotes: >-
-  Package-paid no longer adds a flat 1000 sats to a clean low-fee parent. It only removes a spam mark. Fan-out can require each kept output to be under a sat line. The dust-spray output count slider goes to 200.
+  Sift remembers a whitelist priority it added and removes that amount when the transaction leaves the whitelist or the mempool. The list is kept beside the peer file and reloaded after a restart. A priority set by hand on the node is left alone.
 submitter: Maveth
 submission: https://github.com/Maveth/filter_sidecar

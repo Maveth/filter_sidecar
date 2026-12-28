@@ -37,12 +37,12 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.12_0
-          name: 'Sift StartOS #sift:0.1.12:0'
+          tag_name: sift_0.1.13_0
+          name: 'Sift StartOS #sift:0.1.13:0'
           body: |
-            Package-paid no longer adds a flat 1000 sats to a clean low-fee parent. It only removes a spam mark.
-            Fan-out can require each kept output to be under a sat line. Zero leaves the value unchecked.
-            The dust-spray output count slider goes to 200.
+            Sift remembers a whitelist priority it added and removes that amount when the transaction leaves the whitelist or the mempool.
+            The list is sidecar.boosted.json beside the peer file, and it is reloaded after a restart.
+            A priority set by hand on the node is left alone.
             The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
           overwrite_files: false
