@@ -470,7 +470,60 @@ def _priority_add(node: Node, txid: str, add: int) -> str:
     return "ok"
 
 
-def boost_whitelist(node: Node, txids: set[str], boosted: set[str], dry_run: bool, want: int, spam_delta: int = DEFAULT_DELTA) -> set[str]:
+def bonus_path(cfg: dict, cfg_path: Path) -> Path:
+    """Beside the peer list. That directory is /data on StartOS and Umbrel."""
+    peers, _status, _inbox, _manual = peer_paths(cfg, cfg_path)
+    return peers.with_name("sidecar.boosted.json")
+
+
+def load_bonuses(path: Path) -> dict[str, int]:
+    try:
+        loaded = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}
+    rows = loaded.get("bonuses") if isinstance(loaded, dict) else None
+    if not isinstance(rows, dict):
+        return {}
+    out: dict[str, int] = {}
+    for txid, amount in rows.items():
+        if isinstance(txid, str) and isinstance(amount, int) and not isinstance(amount, bool) and amount > 0:
+            out[txid] = amount
+    return out
+
+
+def save_bonuses(path: Path, bonuses: dict[str, int]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    blob = json.dumps({"version": 1, "bonuses": bonuses}, indent=2) + "\n"
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(blob)
+    tmp.replace(path)
+
+
+def unboost(node: Node, txids: list[str], boosted: set[str], bonuses: dict[str, int], dry_run: bool) -> None:
+    """Take back only the priority this process added. A manual node priority is left alone."""
+    for txid in txids:
+        amount = bonuses.get(txid, 0)
+        boosted.discard(txid)
+        if amount <= 0:
+            continue
+        if dry_run:
+            print(f"would unboost {txid} delta={-amount}", flush=True)
+            bonuses.pop(txid, None)
+            continue
+        try:
+            node.call("prioritisetransaction", [txid, 0, -int(amount)])
+        except Exception as exc:
+            boosted.add(txid)
+            print(f"unboost {txid} skipped: {exc}", flush=True)
+            continue
+        bonuses.pop(txid, None)
+        print(f"unboost {txid} delta={-amount}", flush=True)
+
+
+def boost_whitelist(
+    node: Node, txids: set[str], boosted: set[str], dry_run: bool, want: int,
+    spam_delta: int = DEFAULT_DELTA, bonuses: dict[str, int] | None = None,
+) -> set[str]:
     """Add mining priority to whitelist transactions. The priority is local and is not relayed.
 
     Knots refuses priority on a transaction with a dust output, such as the
@@ -504,10 +557,13 @@ def boost_whitelist(node: Node, txids: set[str], boosted: set[str], dry_run: boo
             boosted.add(txid)
             return
         note = f" reversed {have}" if clears else ""
+        owed = want if clears else add
         if dry_run:
             print(f"would whitelist {txid} delta=+{add}{note}", flush=True)
             if clears:
                 cleared.add(txid)
+            if bonuses is not None and want > 0 and owed > 0:
+                bonuses[txid] = int(bonuses.get(txid, 0)) + owed
             boosted.add(txid)
             return
         if _priority_add(node, txid, add) == "dust":
@@ -521,6 +577,8 @@ def boost_whitelist(node: Node, txids: set[str], boosted: set[str], dry_run: boo
         else:
             if clears:
                 cleared.add(txid)
+            if bonuses is not None and want > 0 and owed > 0:
+                bonuses[txid] = int(bonuses.get(txid, 0)) + owed
             print(f"whitelist {txid} delta=+{add}{note}", flush=True)
         boosted.add(txid)
 
@@ -593,6 +651,7 @@ def scan(
     paid: list | None = None,
     boosted: set[str] | None = None,
     whitelist_delta: int = WHITELIST_DELTA,
+    bonuses: dict[str, int] | None = None,
 ) -> dict[str, int]:
     if boosted is None:
         boosted = set()
@@ -718,10 +777,15 @@ def scan(
     white = {txid for txid in (protected | one_ids | two_ids) if txid in live and txid not in want}
     paid_only = {txid for txid in paid_ids if txid in live and txid not in want and txid not in white}
     lift = white | paid_only
-    for gone in [txid for txid in list(boosted) if txid not in live or txid not in lift]:
-        boosted.discard(gone)
-    cleared = boost_whitelist(node, white, boosted, dry_run, whitelist_delta, delta)
-    cleared |= boost_whitelist(node, paid_only, boosted, dry_run, 0, delta)
+    if bonuses is None:
+        bonuses = {}
+    unboost(
+        node,
+        [txid for txid in list(boosted) if txid not in live or txid not in lift],
+        boosted, bonuses, dry_run,
+    )
+    cleared = boost_whitelist(node, white, boosted, dry_run, whitelist_delta, delta, bonuses)
+    cleared |= boost_whitelist(node, paid_only, boosted, dry_run, 0, delta, bonuses)
     for txid in cleared:
         marked.pop(txid, None)
     for txid, reason in want.items():
@@ -786,7 +850,9 @@ def main() -> int:
         print("dry_run is on: the node will not be changed", flush=True)
     decided: dict[str, str | None] = {}
     marked: dict[str, str] = {}
-    boosted: set[str] = set()
+    bonus_file = bonus_path(cfg, cfg_path)
+    bonuses = load_bonuses(bonus_file)
+    boosted: set[str] = set(bonuses)
     whitelist_ids: set[str] = set()
     one_ids: set[str] = set()
     two_ids: set[str] = set()
@@ -958,10 +1024,14 @@ def main() -> int:
                 directory.set_identity(str(local.get("name") or cfg.get("name") or ""), announce)
             found_packages: list[tuple[str, str]] = []
             found_paid: list[tuple[str, str]] = []
+            before_bonuses = dict(bonuses)
             counts = scan(
                 node, flags, delta, dry_run, decided, marked, whitelist_ids, one_ids, two_ids,
                 rescan, found_packages, found_paid, boosted, int(local.get("whitelist_delta_sats") or 0),
+                bonuses,
             )
+            if bonuses != before_bonuses and not dry_run:
+                save_bonuses(bonus_file, bonuses)
             if directory is not None:
                 open_shapes = set()
                 if flags.get("whitelist_ark_zero_anchor") is True:

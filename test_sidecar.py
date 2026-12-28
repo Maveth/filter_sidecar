@@ -785,6 +785,35 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(sidecar.whitelist_priority_add(-240, 1000, spam), 1240)
         self.assertEqual(sidecar.whitelist_priority_add(spam, 1000, spam), -spam + 1000)
         self.assertEqual(sidecar.whitelist_priority_add(spam * 4, 1000, spam), -spam * 4 + 1000)
+        self.assertEqual(sidecar.whitelist_priority_add(spam, 0, spam), -spam)
+        self.assertEqual(sidecar.whitelist_priority_add(0, 0, spam), 0)
+
+    def test_a_saved_bonus_is_removed_when_the_tx_leaves(self):
+        from pathlib import Path
+        txid = "cd" * 32
+        calls = []
+
+        class Node:
+            def call(self, method, params):
+                calls.append((method, params))
+                if method == "getrawmempool":
+                    return []
+                return None
+
+        bonuses = {txid: 1000}
+        sidecar.scan(
+            Node(), {}, sidecar.DEFAULT_DELTA, False, {}, {}, set(), set(), set(), True,
+            None, [], set(bonuses), 1000, bonuses,
+        )
+        self.assertEqual(calls[-1], ("prioritisetransaction", [txid, 0, -1000]))
+        self.assertEqual(bonuses, {})
+        path = sidecar.bonus_path({"peers_file": "/data/sidecar.peers.json"}, Path("/data/config.json"))
+        self.assertEqual(path, Path("/data/sidecar.boosted.json"))
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = Path(tmp) / "sidecar.boosted.json"
+            sidecar.save_bonuses(saved, {"ab" * 32: 1000})
+            self.assertEqual(sidecar.load_bonuses(saved), {"ab" * 32: 1000})
 
     def test_dry_run_prints_each_mark_once(self):
         import io

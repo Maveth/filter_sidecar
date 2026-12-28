@@ -211,7 +211,7 @@ RULE_FIELDS = (
     {"key": "whitelist_tagged_key", "type": "bool", "label": "Tagged key leaf", "help": "Leave a 32-byte key leaf that ends in a push of at most 32 bytes unmarked."},
     {"key": "whitelist_dust_sweep", "type": "bool", "label": "Dust sweep", "help": "Leave a transaction whose only output is a short OP_RETURN unmarked by the data-carrier check."},
     {"key": "dustsweep_payload_max", "type": "int", "label": "Dust sweep bytes", "help": "The single OP_RETURN may have at most this many payload bytes."},
-    {"key": "whitelist_package_paid", "type": "bool", "label": "Package-paid", "help": "Add the whitelist priority when a descendant lifts this transaction over the fee line, including a dust penalty, and no other spam mark remains."},
+    {"key": "whitelist_package_paid", "type": "bool", "label": "Package-paid", "help": "A descendant that lifts this transaction over the fee line keeps it unmarked when no other spam mark remains. The node orders the package itself. Turning this off removes a priority Sift added earlier."},
     {"key": "package_paid_sat_vb", "type": "int", "label": "Package fee", "help": "The descendant package must be at least this many sat/vB."},
     {
         "key": "datacarrier",
