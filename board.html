@@ -83,6 +83,10 @@
   .shape button.test:disabled { opacity: 0.35; color: #888; background: #16191c; border-color: #333; }
   .shape .dial { display: flex; align-items: center; gap: 0.45rem; }
   .shape .dial input { flex: 1; }
+  .shape .check { display: flex; align-items: baseline; gap: 0.45rem; margin: 0.15rem 0; }
+  .shape .check input { flex: none; }
+  .shape .check .name { white-space: nowrap; }
+  .shape .check .note { margin: 0; }
   .shape pre { margin: 0.3rem 0 0; max-height: 7.5rem; }
   .shape .lift { font-size: 0.82rem; }
   .shape .lift .lbl { color: #9ab; font-size: 0.78rem; }
@@ -521,6 +525,10 @@ document.addEventListener("input", (event) => {
   if (!dial) return;
   const shown = dial.parentElement.querySelector(".dial-val");
   if (shown) shown.textContent = fmt(dial.value);
+  const above = dial.dataset.warnAbove;
+  const note = dial.parentElement.nextElementSibling;
+  if (!note || note.dataset.warnFor !== dial.dataset.slider) return;
+  note.hidden = above === "" || !(Number(dial.value) > Number(above));
 });
 
 function shapeById(id) {
@@ -531,10 +539,7 @@ function shapeById(id) {
 function openOptions(row) {
   document.getElementById("opt-title").textContent = row.title;
   document.getElementById("opt-err").textContent = "";
-  document.getElementById("opt-body").innerHTML = (row.options || []).map((field) => {
-    if (field.type === "bool") {
-      return `<label><input type="checkbox" data-key="${esc(field.key)}" ${field.value ? "checked" : ""}> ${esc(field.label)}</label><p class="note">${esc(field.help || "")}</p>`;
-    }
+  document.getElementById("opt-body").innerHTML = (row.options || []).filter((field) => field.type !== "bool").map((field) => {
     return `<label>${esc(field.label)} <input type="number" data-key="${esc(field.key)}" data-kind="${esc(field.type)}" value="${esc(field.value ?? "")}"></label><p class="note">${esc(field.help || "")}</p>`;
   }).join("");
   const dialog = document.getElementById("opt-dialog");
@@ -617,6 +622,8 @@ document.addEventListener("click", async (event) => {
   const body = {id: button.dataset.shape};
   const sliders = sliderValues(article);
   if (Object.keys(sliders).length) body.sliders = sliders;
+  const checks = optionValues(article);
+  if (Object.keys(checks).length) body.options = checks;
   if (button.dataset.act === "active") {
     body.active = button.dataset.next === "true";
     const row = shapeById(button.dataset.shape);
@@ -628,7 +635,7 @@ document.addEventListener("click", async (event) => {
     if (Object.keys(sliders).length) body.sliders = sliders;
     const dial = article.querySelector(".dial input:not([data-slider])");
     if (dial) body.sat_vb = Number(dial.value);
-    if (!body.sliders && body.sat_vb == null) {
+    if (!body.sliders && !body.options && body.sat_vb == null) {
       say("Nothing to save.");
       return;
     }
@@ -723,14 +730,31 @@ function raiseBox(row) {
 
 function sliderBox(row) {
   if (!(row.sliders || []).length) return "";
-  const dials = row.sliders.map((slider) => `<label class="dial">${esc(slider.label)} <input type="range" data-slider="${esc(slider.key)}" min="${esc(slider.min)}" max="${esc(slider.max)}" step="${esc(slider.step || 1)}" value="${esc(slider.value)}"><span class="dial-val">${esc(slider.value)}</span></label>`).join("");
-  return dials;
+  return row.sliders.map((slider) => {
+    const above = slider.warn_above == null ? "" : slider.warn_above;
+    const over = above !== "" && Number(slider.value) > Number(above);
+    const warn = slider.warn
+      ? `<p class="err dial-warn" data-warn-for="${esc(slider.key)}" ${over ? "" : "hidden"}>${esc(slider.warn)}</p>`
+      : "";
+    return `<label class="dial">${esc(slider.label)} <input type="range" data-slider="${esc(slider.key)}" data-warn-above="${esc(above)}" min="${esc(slider.min)}" max="${esc(slider.max)}" step="${esc(slider.step || 1)}" value="${esc(slider.value)}"><span class="dial-val">${esc(slider.value)}</span></label>${warn}`;
+  }).join("");
 }
 
 function sliderValues(article) {
   const values = {};
   if (!article) return values;
   for (const input of article.querySelectorAll("[data-slider]")) values[input.dataset.slider] = Number(input.value);
+  return values;
+}
+
+function optionChecks(row) {
+  return (row.options || []).filter((field) => field.type === "bool").map((field) => `<label class="check"><input type="checkbox" data-option="${esc(field.key)}" ${field.value ? "checked" : ""}><span class="name">${esc(field.label)}</span>${field.help ? `<span class="note">${esc(field.help)}</span>` : ""}</label>`).join("");
+}
+
+function optionValues(article) {
+  const values = {};
+  if (!article) return values;
+  for (const input of article.querySelectorAll("[data-option]")) values[input.dataset.option] = input.checked;
   return values;
 }
 
@@ -767,13 +791,14 @@ function shapeCards(rows) {
     const lock = row.control === "locked"
       ? `<button type="button" class="lock" disabled title="On in Knots. The rules file can still change it." aria-label="Locked">${LOCK_ICON}</button>`
       : "";
-    const options = (row.options || []).length
+    const popup = (row.options || []).filter((field) => field.type !== "bool");
+    const options = popup.length
       ? `<button type="button" data-shape="${esc(row.id)}" data-act="options">Options</button>`
       : "";
     const test = row.test
       ? `<button type="button" class="test" data-shape="${esc(row.id)}" data-act="test">Test</button>`
       : `<button type="button" class="test" disabled>Test</button>`;
-    const save = (row.control === "raise" || (row.sliders || []).length)
+    const save = (row.control === "raise" || (row.sliders || []).length || (row.options || []).some((field) => field.type === "bool"))
       ? `<button type="button" data-shape="${esc(row.id)}" data-act="save">Save</button>`
       : "";
     const also = (row.also || []).length ? `<p class="meta">Same switch as ${esc(row.also.join(", "))}.</p>` : "";
@@ -790,7 +815,8 @@ function shapeCards(rows) {
         ${row.transfer === false ? `<p class="note">Not sent to peers.</p>` : ""}
       </div>
       <div>
-        ${confLines(row)}${raiseBox(row)}${sliderBox(row)}
+        ${confLines(row)}${raiseBox(row)}${sliderBox(row)}${optionChecks(row)}
+        ${row.description && row.description !== "No description yet." ? `<p class="note">${esc(row.description)}</p>` : ""}
         <pre>${esc(JSON.stringify(row.schema))}</pre>
       </div>
       <div class="lift">${(row.exempt || []).length ? `<div class="lbl">${row.kind === "whitelist" ? "Overrides" : "Overridden by"}</div>${row.exempt.map((item) => `<div>${item.shape ? `${esc(item.shape)} ` : ""}${esc(item.title)}</div>`).join("")}` : ""}</div>

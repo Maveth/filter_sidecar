@@ -875,7 +875,7 @@
         "dust_outputs_min": 1,
         "dust_rate_sat_per_vb": 3
       },
-      "note": "Does not match the Ark exit parent. A zero-value anchor on that parent is the whitelist, not dust.",
+      "note": "Does not match the Ark exit parent. A zero-value anchor on that parent is the whitelist, not dust. permitephemeral is a node setting. It allows one ephemeral output. This card does not turn that on.",
       "slug": "dust-output",
       "checker": "dust-output"
     },

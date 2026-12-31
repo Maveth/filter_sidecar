@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: sift
 category: bitcoin
 name: Sift
-version: "0.1.13"
+version: "0.1.14"
 tagline: Mark mempool spam out of the block Knots builds
 description: >-
   Sift watches the mempool of the Bitcoin app you connect and marks spam so
@@ -33,6 +33,6 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 releaseNotes: >-
-  Sift remembers a whitelist priority it added and removes that amount when the transaction leaves the whitelist or the mempool. The list is kept beside the peer file and reloaded after a restart. A priority set by hand on the node is left alone.
+  Shape settings that were behind Options are on the card. Bytes allowed, data carrier cost, bytes per sigop, and the legacy sigop cap are sliders. Allow data carriers, count the whole data script, and the dust anchor skip are checkboxes beside them. Turning OP_RETURN text or data on while Bytes allowed is 0 saves 42. The dust card notes that permitephemeral is a node setting.
 submitter: Maveth
 submission: https://github.com/Maveth/filter_sidecar

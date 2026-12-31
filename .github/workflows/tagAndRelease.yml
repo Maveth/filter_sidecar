@@ -37,12 +37,14 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: sift_0.1.13_0
-          name: 'Sift StartOS #sift:0.1.13:0'
+          tag_name: sift_0.1.14_0
+          name: 'Sift StartOS #sift:0.1.14:0'
           body: |
-            Sift remembers a whitelist priority it added and removes that amount when the transaction leaves the whitelist or the mempool.
-            The list is sidecar.boosted.json beside the peer file, and it is reloaded after a restart.
-            A priority set by hand on the node is left alone.
+            Shape settings that were behind Options are on the card.
+            Bytes allowed, data carrier cost, bytes per sigop, and the legacy sigop cap are sliders.
+            Allow data carriers, count the whole data script, and the dust anchor skip are checkboxes beside them.
+            Turning OP_RETURN text or data on while Bytes allowed is 0 saves 42.
+            The dust card notes that permitephemeral is a node setting.
             The universal package supports Intel/AMD and ARM.
           files: dist/*.s9pk
           overwrite_files: false

@@ -231,6 +231,17 @@ SLIDERS = {
     ),
     "data-heavy": (
         {"key": "tapscript_bytes_min", "label": "Tapscript bytes", "min": 1, "max": 10000, "step": 1, "default": 521},
+        {"key": "datacarriersize", "label": "Bytes allowed", "min": 0, "max": 83, "step": 1, "default": 0,
+         "warn_above": 42, "warn": "Above 42, Cesspool counts this as spam."},
+        {"key": "datacarriercost", "label": "Data carrier cost", "min": 0, "max": 16, "step": 1, "default": 1},
+    ),
+    "opreturn-text": (
+        {"key": "datacarriersize", "label": "Bytes allowed", "min": 0, "max": 83, "step": 1, "default": 0,
+         "warn_above": 42, "warn": "Above 42, Cesspool counts this as spam."},
+    ),
+    "opreturn-data": (
+        {"key": "datacarriersize", "label": "Bytes allowed", "min": 0, "max": 83, "step": 1, "default": 0,
+         "warn_above": 42, "warn": "Above 42, Cesspool counts this as spam."},
     ),
     "dust-p2wsh-run": (
         {"key": "fakeoutput_count_min", "label": "Same-value outputs", "min": 2, "max": 20, "step": 1, "default": 3},
@@ -242,6 +253,8 @@ SLIDERS = {
     ),
     "many-sigs": (
         {"key": "manysigs_min", "label": "Signature checks", "min": 1, "max": 1000, "step": 1, "default": 100},
+        {"key": "bytespersigop", "label": "Bytes per sigop", "min": 0, "max": 100, "step": 1, "default": 20},
+        {"key": "maxtxlegacysigops", "label": "Legacy sigop cap", "min": 0, "max": 8000, "step": 50, "default": 2500},
     ),
     "fake-multisig": (
         {"key": "fakemultisig_keys", "label": "Keys allowed", "min": 1, "max": 10, "step": 1, "default": 10},
@@ -263,11 +276,36 @@ SLIDERS = {
 # Settings besides the main switch. The options popup edits these.
 EXTRA_KEYS = {
     "dust-output": ("permitephemeral",),
-    "opreturn-text": ("datacarrier", "datacarriersize", "datacarrierfullcount"),
-    "opreturn-data": ("datacarrier", "datacarriersize", "datacarrierfullcount"),
-    "data-heavy": ("datacarriersize", "datacarriercost"),
-    "many-sigs": ("bytespersigop", "maxtxlegacysigops"),
+    "opreturn-text": ("datacarrier", "datacarrierfullcount"),
+    "opreturn-data": ("datacarrier", "datacarrierfullcount"),
 }
+
+
+def _slider_value(rules: dict, spec: dict) -> int:
+    raw = rules.get(spec["key"])
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raw = spec["default"]
+    return int(raw)
+
+
+def _slider_rows(rules: dict, shape_id: str) -> list[dict]:
+    rows = []
+    for spec in SLIDERS.get(shape_id, ()):
+        row = {
+            "key": spec["key"],
+            "label": spec["label"],
+            "min": spec["min"],
+            "max": spec["max"],
+            "step": spec["step"],
+            "value": _slider_value(rules, spec),
+        }
+        if "warn_above" in spec:
+            row["warn_above"] = spec["warn_above"]
+            row["warn"] = spec["warn"]
+        rows.append(row)
+    return rows
+
+
 CESSPOOL = "https://cesspool.lol/guide/"
 # Heading ids on the field guide. A cesspool row without an entry stays on the index.
 CESSPOOL_SECTION = {
@@ -646,17 +684,7 @@ def whitelist_cards(shapes: list[dict], rules: dict) -> tuple[list[dict], dict[s
             "control": "bool" if key else "none",
             "active": rule_is_on(rules, key) if key else False,
             "test": bool(key),
-            "sliders": [
-                {
-                    "key": spec["key"],
-                    "label": spec["label"],
-                    "min": spec["min"],
-                    "max": spec["max"],
-                    "step": spec["step"],
-                    "value": int(rules.get(spec["key"]) or spec["default"]),
-                }
-                for spec in SLIDERS.get(row.get("slug") or row["id"], ())
-            ],
+            "sliders": _slider_rows(rules, row.get("slug") or row["id"]),
         })
         faced.append(item)
     return faced, titles, shape_ids
@@ -712,17 +740,7 @@ def _face(row: dict, n: int, rules: dict, node: dict, titles: dict[str, list[str
     # A Knots lock already drops the match, so there is nothing to preview.
     # A raise dial can still go higher inside Sift, and that preview is useful.
     faced["test"] = (row.get("slug") or row["id"]) in PREVIEW and control != "locked"
-    faced["sliders"] = [
-        {
-            "key": spec["key"],
-            "label": spec["label"],
-            "min": spec["min"],
-            "max": spec["max"],
-            "step": spec["step"],
-            "value": int(rules.get(spec["key"]) or spec["default"]),
-        }
-        for spec in SLIDERS.get(row.get("slug") or row["id"], ())
-    ]
+    faced["sliders"] = _slider_rows(rules, row.get("slug") or row["id"])
     return faced
 
 
@@ -780,8 +798,18 @@ def preview_flags(rules: dict, shape_id: str, sat_vb: float | None, proposal: di
         flags["minfeerate_sat_vb"] = rate
         flags["minfee_sift"] = True
     proposal = proposal or {}
+    # These numbers used to live in Options. A preview of one shape must not
+    # invent them, or the size and sigop checks mark the sample first.
+    shared = {"datacarriersize", "datacarriercost", "bytespersigop", "maxtxlegacysigops"}
     for spec in SLIDERS.get(shape_id, ()):
-        flags[spec["key"]] = _whole(proposal.get(spec["key"]), rules.get(spec["key"]), spec["default"])
+        key = spec["key"]
+        if key in shared and key not in rules and key not in proposal:
+            continue
+        value = _whole(proposal.get(key), rules.get(key), spec["default"])
+        if key == "datacarriersize" and value <= 0:
+            flags.pop(key, None)
+            continue
+        flags[key] = value
     rule = LIVE_RULE.get(shape_id) or ""
     if rule.startswith("reject"):
         flags[rule] = True
@@ -1754,6 +1782,10 @@ def change_shape(rules: dict, shape_id: str, change: dict, node: dict) -> dict:
     if active is False and cover and rule_is_on(rules, key) and node.get(cover) is True:
         raise ValueError("Knots already has this on. Sift cannot turn it off.")
     updated[key] = active
+    if active is True and shape_id in ("opreturn-text", "opreturn-data"):
+        size = updated.get("datacarriersize")
+        if isinstance(size, bool) or not isinstance(size, (int, float)) or int(size) == 0:
+            updated["datacarriersize"] = 42
     return updated
 
 

@@ -237,6 +237,34 @@ class ShapeCardTest(unittest.TestCase):
         self.assertTrue(turned["rejectfanout"])
         self.assertEqual(turned["fanout_outputs_min"], 30)
         self.assertEqual(turned["fanout_inputs_max"], 1)
+        carrier = rows["opreturn-data"]
+        self.assertEqual(carrier["id"], "SFS-23")
+        self.assertEqual([slider["key"] for slider in carrier["sliders"]], ["datacarriersize"])
+        self.assertEqual(carrier["sliders"][0]["value"], 0)
+        self.assertEqual(carrier["sliders"][0]["max"], 83)
+        self.assertEqual(carrier["sliders"][0]["warn_above"], 42)
+        self.assertNotIn("datacarriersize", [field["key"] for field in carrier["options"]])
+        capped = board.change_shape(rules, "SFS-23", {"sliders": {"datacarriersize": 200}}, node)
+        self.assertEqual(capped["datacarriersize"], 83)
+        kept = board.change_shape(rules, "SFS-22", {"sliders": {"datacarriersize": 0}}, node)
+        self.assertEqual(kept["datacarriersize"], 0)
+        turned_on = board.change_shape(rules, "SFS-23", {"active": True, "sliders": {"datacarriersize": 0}}, node)
+        self.assertEqual(turned_on["datacarriersize"], 42)
+        self.assertTrue(turned_on["rejectopreturndata"])
+        chosen = board.change_shape(rules, "SFS-22", {"active": True, "sliders": {"datacarriersize": 20}}, node)
+        self.assertEqual(chosen["datacarriersize"], 20)
+        self.assertIn("permitephemeral is a node setting", rows["dust-output"]["description"])
+        self.assertEqual(
+            [slider["key"] for slider in rows["data-heavy"]["sliders"]],
+            ["tapscript_bytes_min", "datacarriersize", "datacarriercost"],
+        )
+        self.assertEqual(rows["data-heavy"]["sliders"][2]["value"], 4)
+        self.assertEqual(rows["data-heavy"]["options"], [])
+        self.assertEqual(
+            [slider["key"] for slider in rows["many-sigs"]["sliders"]],
+            ["manysigs_min", "bytespersigop", "maxtxlegacysigops"],
+        )
+        self.assertEqual(rows["many-sigs"]["options"], [])
         preview, reason = board.preview_flags(rules, "fan-out", None, {"fanout_outputs_min": 10, "fanout_inputs_max": 2})
         self.assertEqual(reason, "fanout")
         self.assertTrue(preview["rejectfanout"])
